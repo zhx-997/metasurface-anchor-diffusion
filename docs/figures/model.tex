@@ -1,0 +1,317 @@
+% XeLaTeX. Compile with render.py to supply the vector geometry panels.
+\documentclass[tikz,border=0pt]{standalone}
+\usepackage{fontspec,xeCJK}
+\setmainfont{Times New Roman}
+\setCJKmainfont[BoldFont=STZhongsong]{SimSun}
+\xeCJKDeclareCharClass{CJK}{"2460 -> "2468}
+\usetikzlibrary{arrows.meta,calc,positioning}
+\newcommand{\bodyfont}{\fontsize{10}{12}\selectfont}
+\newcommand{\note}{\fontsize{9}{10.6}\selectfont}
+\tikzset{
+  fig/.style={x=1mm,y=1mm,line width=.55pt,>=Stealth,
+    every node/.style={align=center,font=\bodyfont,inner sep=1pt,outer sep=0pt}},
+  flow/.style={-{Stealth[length=1.85mm,width=1.33mm]},line width=.6pt},
+  back/.style={flow,dash pattern=on 2.3pt off 1.8pt},
+  box/.style={draw,minimum height=13mm,minimum width=#1mm,fill=white},
+  labeltext/.style={font=\note},
+  rule/.style={line width=.38pt},
+  divide/.style={line width=.35pt,dash pattern=on 2pt off 2.2pt},
+  dot/.style={circle,fill=black,minimum size=1.12mm,inner sep=0pt},
+  plus/.style={circle,draw,fill=white,inner sep=0pt,minimum size=5mm}
+}
+\newcommand{\canvas}[1]{\fill[white] (0,0) rectangle (170,#1);}
+\newcommand{\tile}[4]{%
+  \node[draw,line width=.38pt,inner sep=0pt,fill=white] at (#3,#4)
+    {\includegraphics[page=#1,width=#2mm]{plates.pdf}};}
+\newcommand{\head}[3]{\node at (#1,#2) {\textbf{#3}};}
+\newcommand{\subt}[3]{\node[labeltext] at (#1,#2) {#3};}
+\begin{document}
+
+% 0. 主线向右。上、下两条训练反馈均回到同一个生成器。
+\begin{tikzpicture}[fig]
+  \canvas{75}
+  \node[box=25] (bank) at (16,37.5) {① 锚点聚类\\$K=64$};
+  \node[box=20] (noise) at (44,37.5) {③ 加噪\\$A+\sigma\epsilon$};
+  \node[box=28] (net) at (74,37.5) {④ 条件去噪\\\textbf{SongUNet}};
+  \node[box=23] (gen) at (105,37.5) {⑥ 生成候选\\两步去噪};
+  \node[box=22] (pick) at (133,37.5) {⑨ 最终筛选\\$64\to13\to1$};
+  \tile{39}{13}{158}{37.5}
+  \subt{158}{26.8}{图案与高度}
+  \draw[flow] (bank)--(noise);
+  \draw[flow] (noise)--(net);
+  \draw[flow] (net)--(gen);
+  \draw[flow] (gen)--(pick);
+  \draw[flow] (pick)--(151.5,37.5);
+  \tile{18}{13}{10}{64}
+  \node[box=23] (match) at (34,64) {② 锚点配对\\周期平移};
+  \node[box=28] (loss) at (74,64) {⑤ 监督损失\\重建与分类};
+  \draw[flow] (16.5,64)--(match);
+  \subt{10}{54.5}{参考图案}
+  \draw[flow] (bank.north)--(16,50)--(34,50)--(match.south);
+  \draw[flow] (match)--node[above,labeltext]{标签}(loss);
+  \draw[flow] (80,44)--(80,57.5) node[midway,right,labeltext]{预测};
+  \draw[back] (68,57.5)--(68,44) node[midway,left,labeltext]{更新};
+  \draw[flow] (95,64)--(88,64);
+  \node[anchor=west,labeltext] at (95,64) {参考图案与高度};
+  \draw[flow] (130,68)--(141,68);
+  \draw[back] (130,60)--(141,60);
+  \node[anchor=west,labeltext] at (143,68) {数据传递};
+  \node[anchor=west,labeltext] at (143,60) {参数更新};
+  \node[box=23] (solver) at (105,11) {⑦ 物理反馈\\RCWA};
+  \node[box=28] (grpo) at (74,11) {⑧ 奖励优化\\ARMed + GRPO};
+  \draw[flow] (gen)--node[right,labeltext]{训练，每组 4 张}(solver);
+  \draw[flow] (solver)--(grpo);
+  \draw[back] (80,17.5)--(80,31) node[midway,right,labeltext]{更新};
+  \tile{40}{13}{10}{11}
+  \draw[flow] (16.5,11) -- (53,11) |- (65,22.5) -- (65,31);
+  \subt{34}{15}{目标功率与波长}
+  \subt{133}{49}{应用时固定参数}
+\end{tikzpicture}
+
+% 1. 各行是训练库中的同簇样本和连续中心。右侧横坐标为候选 K。
+\begin{tikzpicture}[fig]
+  \canvas{61}
+  \head{24}{56}{同簇训练图案}
+  \head{64}{56}{聚类中心}
+  \foreach \i/\y/\p/\g in {0/45/10/2,1/28.5/11/14,2/12/12/37}{
+    \foreach \j/\x in {1/10,2/24,3/38}{
+      \pgfmathtruncatemacro{\pg}{3*\i+\j}
+      \tile{\pg}{11}{\x}{\y}
+    }
+    \draw[flow] (45.5,\y)--(56,\y);
+    \tile{\p}{12}{64}{\y}
+    \subt{76}{\y}{\g\ 号}
+  }
+  \draw[divide] (83,4)--(83,57);
+  \head{127}{56}{周期对齐后的几何误差}
+  \draw[rule] (100,14)--(100,49) (100,14)--(164,14);
+  \foreach \y/\v in {14/0,26/0.10,38/0.20}{
+    \draw[rule] (98.5,\y)--(100,\y);
+    \node[anchor=east,labeltext] at (98,\y) {\v};
+  }
+  \foreach \x/\k in {105/16,123/32,141/64,159/128}{
+    \draw[rule] (\x,14)--(\x,12.8);
+    \subt{\x}{9.7}{\k}
+  }
+  \subt{132}{4}{锚点数 $K$}
+  \draw[line width=.8pt] (105,30.590)--(123,30.045)--(141,27.095)--(159,25.525);
+  \draw[densely dashed] (105,41.996)--(123,40.972)--(141,40.266)--(159,38.746);
+  \foreach \x/\y/\z in {105/30.590/41.996,123/30.045/40.972,141/27.095/40.266,159/25.525/38.746}{
+    \fill (\x,\y) circle[radius=.85mm];
+    \draw[fill=white] (\x,\z) circle[radius=.85mm];
+  }
+  \draw (106,48)--(114,48);
+  \fill (110,48) circle[radius=.8mm];
+  \subt{123}{48}{中位数}
+  \draw[densely dashed] (136,48)--(144,48);
+  \draw[fill=white] (140,48) circle[radius=.8mm];
+  \subt{151}{48}{P90}
+\end{tikzpicture}
+
+% 2. 对同一训练图案比较未配准与周期配准后的距离。
+\begin{tikzpicture}[fig]
+  \canvas{47}
+  \head{19}{41}{15 号中心}
+  \head{56}{41}{原始图案}
+  \head{114}{41}{平移后}
+  \head{151}{41}{47 号中心}
+  \tile{13}{24}{19}{24}
+  \tile{18}{24}{56}{24}
+  \tile{19}{24}{114}{24}
+  \tile{14}{24}{151}{24}
+  \draw[flow] (69.8,24)--(100.2,24);
+  \subt{85}{30.6}{向下 4 行}
+  \subt{85}{18.1}{向右 35 列}
+  \draw[rule] (19,10)--(19,8.5)--(56,8.5)--(56,10);
+  \draw[rule] (114,10)--(114,8.5)--(151,8.5)--(151,10);
+  \node at (37.5,4.5) {均方误差 $0.0965$};
+  \node at (132.5,4.5) {均方误差 $0.0745$};
+\end{tikzpicture}
+
+% 3. 同一组随机数、五种幅度。0.5 阈值仅用于展示。
+\begin{tikzpicture}[fig]
+  \canvas{47}
+  \draw[flow] (16,40.5) -- node[midway,fill=white,inner xsep=3mm]
+      {固定 38 号锚点和噪声，逐渐增大 $\sigma$} (154,40.5);
+  \foreach \x/\id/\s in {17/20/0,51/21/0.125,85/22/0.25,119/23/0.375,153/24/0.5}{
+    \tile{\id}{24}{\x}{23}
+    \node at (\x,5.7) {$\sigma=\s$};
+  }
+  \foreach \x in {29,63,97,131}{\draw[flow] (\x+1.5,23)--(\x+8.5,23);}
+\end{tikzpicture}
+
+% 4. U 形编码、解码路径；顶端旁路保留当前状态。
+\begin{tikzpicture}[fig]
+  \canvas{63}
+  \tile{24}{17}{13}{34}
+  \subt{13}{21}{带噪状态 $x$}
+  \draw[flow] (21.5,34) -- (33,34);
+  \draw[flow] (26,34) -- (26,56) -| (131,36.5);
+  \node[dot] at (26,34) {};
+  \node[fill=white,inner xsep=2mm] at (79,56) {保留当前状态 $x$};
+  \head{45}{47.5}{编码器}
+  \head{104}{47.5}{解码器}
+  \foreach \x/\y/\h/\s in {36/34/17/64,48/29/13/32,60/24/9/16,76/19/6/8,
+                            92/24/9/16,104/29/13/32,116/34/17/64}{
+    \draw[fill=white] (\x-3,\y-\h/2) rectangle (\x+3,\y+\h/2);
+    \subt{\x}{\y}{\s}
+  }
+  \draw[flow] (39,33)--(45,30);
+  \draw[flow] (51,28)--(57,25);
+  \draw[flow] (63,23)--(73,19);
+  \draw[flow] (79,19)--(89,23);
+  \draw[flow] (95,25)--(101,28);
+  \draw[flow] (107,30)--(113,33);
+  \draw[flow,rule] (39,41)--(113,41);
+  \draw[flow,rule] (51,34)--(101,34);
+  \draw[flow,rule] (63,27)--(89,27);
+  \subt{76}{45.4}{同尺度跳接}
+  \node[box=56,minimum height=7mm] at (76,7.5) {目标功率、波长与噪声等级};
+  \draw[flow] (57,11)--(57,16)--(60,16)--(60,19.5);
+  \draw[flow] (95,11)--(95,16)--(92,16)--(92,19.5);
+  \node[plus] (sum) at (131,34) {$+$};
+  \draw[flow] (119,34)--node[above,labeltext]{$\Delta x$}(sum);
+  \draw[flow] (sum)--(141,34);
+  \node[box=24] at (153,34) {结构预测\\$\widehat{x}$};
+  \draw[flow] (116,25.5) |- (141,10);
+  \subt{128}{13.1}{分类分支}
+  \node[box=24,minimum height=9mm] at (153,10) {匹配分数};
+\end{tikzpicture}
+
+% 5. 17 和 42 是配对示例，图案展示相应的中心。
+\begin{tikzpicture}[fig]
+  \canvas{55}
+  \head{18}{49}{锚点}
+  \head{58}{49}{配对标签}
+  \head{101}{49}{监督项}
+  \tile{15}{13}{11}{37}
+  \tile{16}{13}{11}{17}
+  \subt{26}{37}{17 号}
+  \subt{26}{17}{42 号}
+  \draw[flow] (34,37)--(44,37);
+  \draw[flow] (34,17)--(44,17);
+  \node[box=28,minimum height=10mm] (hit) at (58,37) {最近，标签 1};
+  \node[box=28,minimum height=10mm] (miss) at (58,17) {其余，标签 0};
+  \node[box=33] (mse) at (101,37) {图案、高度重建\\只计匹配的 1 个};
+  \node[box=33] (cls) at (101,17) {几何分类\\全部 64 个};
+  \draw[flow] (hit)--(mse);
+  \draw[flow] (miss)--(cls);
+  \draw[flow] (77,37)--(77,20)--(84.5,20);
+  \node[dot] at (77,37) {};
+  \node[plus] (sum) at (128,27) {$+$};
+  \draw[flow] (mse.east)-|(sum.north);
+  \draw[flow] (cls.east)-|(sum.south);
+  \draw[flow] (sum.east)--(138,27);
+  \node[box=28] (loss) at (152,27) {监督损失\\$L_{\rm sup}$};
+  \draw[back] (loss.south) |- (64,4);
+  \node[anchor=east,labeltext] at (64,4) {更新共享的 SongUNet};
+\end{tikzpicture}
+
+% 6. 首轮强化学习，38 号锚点同一条件下的四条实际动作轨迹。
+\begin{tikzpicture}[fig]
+  \canvas{72}
+  \head{15}{66.5}{起点}
+  \head{52}{66.5}{独立加噪}
+  \head{91}{66.5}{第一步后}
+  \head{130}{66.5}{第二步后}
+  \head{155}{66.5}{高度}
+  \tile{17}{17}{15}{34}
+  \subt{15}{21.5}{38 号}
+  \draw (23.5,34)--(30,34);
+  \draw (30,10)--(30,56.5);
+  \foreach \n/\y/\h in {1/56.5/1.0060,2/41/0.9935,3/25.5/0.9931,4/10/0.9981}{
+    \pgfmathtruncatemacro{\a}{24+\n}
+    \pgfmathtruncatemacro{\b}{28+\n}
+    \pgfmathtruncatemacro{\c}{32+\n}
+    \tile{\a}{12.8}{52}{\y}
+    \tile{\b}{12.8}{91}{\y}
+    \tile{\c}{12.8}{130}{\y}
+    \draw[flow] (30,\y)--node[above,labeltext]{$g=\n$}(45.6,\y);
+    \draw[flow] (58.4,\y)--(84.6,\y);
+    \draw[flow] (97.4,\y)--(123.6,\y);
+    \subt{155}{\y}{$\h\,\mu{\rm m}$}
+  }
+  \node[dot] at (30,34) {};
+\end{tikzpicture}
+
+% 7. 面积与功率成正比，两个矩阵共用比例，行列按 B2 存档顺序。
+\begin{tikzpicture}[fig]
+  \canvas{54}
+  \head{18}{48}{38 号候选}
+  \tile{39}{26}{18}{28}
+  \subt{18}{10}{$h=1.0105\,\mu{\rm m}$}
+  \subt{18}{5}{$\lambda=0.800\,\mu{\rm m}$}
+  \draw[flow] (31,28)--(39,28);
+  \node[box=20] (rc) at (49,28) {七阶\\RCWA};
+  \draw[flow] (59,28)--(67,28);
+  \head{80}{48}{仿真功率 $q$}
+  \tile{41}{26}{80}{28}
+  \head{117}{48}{目标功率 $p$}
+  \tile{40}{26}{117}{28}
+  \node at (98.5,28) {\Large $-$};
+  \subt{80}{9}{零级 $0.0776$}
+  \subt{117}{9}{零级 $0.0639$}
+  \draw[flow] (131.5,28)--(139,28);
+  \node[box=27,minimum height=18mm] at (152.5,28)
+    {相对误差\\[1pt]$\displaystyle\frac{\|q-p\|_1}{\|p\|_1}$};
+  \head{152.5}{9}{47.39\%}
+\end{tikzpicture}
+
+% 8. 第一次策略更新中同锚点的四次尝试，编号和第 6 图一致。
+\begin{tikzpicture}[fig]
+  \canvas{60}
+  \foreach \g/\x/\id/\e/\v in {1/50/33/110.88/1.347,2/74/34/120.54/0,3/98/35/118.45/0,4/122/36/114.06/0.523}{
+    \subt{\x}{54.5}{$g=\g$}
+    \tile{\id}{12}{\x}{44.7}
+    \subt{\x}{32.6}{\e\%}
+    \subt{\x}{22.8}{$\v$}
+  }
+  \head{20}{44.7}{同一锚点}
+  \subt{20}{32.6}{RCWA 误差}
+  \subt{20}{22.8}{组内权重}
+  \draw[rule] (5,36.7)--(134,36.7) (5,28)--(134,28) (5,18)--(134,18);
+  \draw[rule] (36,18)--(36,55.8);
+  \foreach \x/\w in {50/18,122/6.99}{\fill (\x-\w/2,18.5) rectangle (\x+\w/2,19.25);}
+  \draw[flow] (134,22.8)--(140,22.8);
+  \node[box=26] (rl) at (153,22.8) {策略损失\\$L_{\rm GRPO}$};
+  \node[box=29,minimum height=8mm] (model) at (20,8) {\textbf{SongUNet}};
+  \draw[back] (rl.south) |- node[pos=.74,above,fill=white,labeltext]
+     {叠加 $0.1\,L_{\rm sup}$，更新生成器} (model.east);
+\end{tikzpicture}
+
+% 9. M2 第 0 题。左图每个圆对应一个候选，按原始下标逐行排列。
+\begin{tikzpicture}[fig]
+  \canvas{64}
+  \head{23}{57.5}{64 张候选}
+  \foreach \i in {0,...,7}{
+    \foreach \j in {0,...,7}{
+      \draw[rule] (8+4.3*\j,46-4.3*\i) circle[radius=1.25mm];
+    }
+  }
+  \foreach \k in {38,43,50,41,46,9,60,17,8,33,24,3,5}{
+    \pgfmathtruncatemacro{\r}{int(\k/8)}
+    \pgfmathtruncatemacro{\s}{mod(\k,8)}
+    \fill (8+4.3*\s,46-4.3*\r) circle[radius=1.25mm];
+  }
+  \subt{23}{7}{实心为入围的 13 张}
+  \draw[divide] (45,4)--(45,60);
+  \head{63}{57.5}{候选举例}
+  \head{89}{57.5}{粗筛名次}
+  \head{118}{57.5}{RCWA 误差}
+  \foreach \n/\id/\y/\rank in {38/39/45/1,60/37/28/7,59/38/11/29}{
+    \tile{\id}{12}{56}{\y}
+    \subt{70}{\y}{\n\ 号}
+    \subt{89}{\y}{第 \rank\ 名}
+  }
+  \foreach \y in {45,28}{\draw[flow] (98,\y)--(108,\y);}
+  \head{118}{45}{47.39\%}
+  \node at (118,28) {71.94\%};
+  \subt{118}{11}{未入围}
+  \draw[rule] (98,11)--(104,11) (104,9.5)--(104,12.5);
+  \draw[flow] (127,45)--(137,45);
+  \head{151}{57.5}{选出 38 号}
+  \tile{39}{24}{151}{38}
+  \subt{151}{19}{$h=1.0105\,\mu{\rm m}$}
+  \subt{151}{11}{13 张中误差最小}
+\end{tikzpicture}
+\end{document}

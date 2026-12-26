@@ -7,3 +7,4 @@ storage/
 *.ckpt
 *.npz
 !results/b2.npz
+!docs/figures/plates.npz

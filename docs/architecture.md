@@ -1,6 +1,8 @@
 # 目标功率怎样进入两步去噪网络
 
-[系统图](B2-system.svg)中的两条橙色反馈都更新第④步的生成器。第一条用已知结构教网络重建几何，第二条用电磁仿真结果改变采样策略。部署时沿第⑥步进入第⑨步，生成器和正向预测器都保持固定。
+![多锚点条件扩散。实线传递数据，虚线表示两种训练损失对共享生成器的更新。](B2-system.svg)
+
+沿上方虚线看，第⑤步用参考图案和高度监督第④步的生成器。沿下方虚线看，第⑧步用电磁仿真得到的奖励更新同一个生成器。实际应用时，参数固定，第⑥步生成的候选直接交给第⑨步。各环节的图和问答见[项目首页](../README.md)。
 
 ## 输入与输出
 
@@ -89,3 +91,26 @@ $$
 ## 设计来源
 
 上游 [MetaGen](https://github.com/liavhen/metagen/tree/09d373967bdca267687585e1f30e8959ccde16cb) 提供 B2 任务、SongUNet、材料数据和 TORCWA 接口。多锚点截断扩散和组内探索借鉴 DiffusionDrive 与 DiffusionDriveV2。这里将起点定义为周期图案的连续中心，以周期配准构造监督标签，用衍射功率评价结构，并在生成后按独立预测器和 RCWA 两级筛选。
+
+## 架构图和数据
+
+图的编排参考了作者发布的 [DiffusionDrive 总体流程与解码器](https://github.com/hustvl/DiffusionDrive/blob/main/assets/pipeline.png)、[截断扩散对照](https://github.com/hustvl/DiffusionDrive/blob/main/assets/truncated_diffusion_policy.png)和 [DiffusionDriveV2 总体架构](https://github.com/hustvl/DiffusionDriveV2/blob/master/assets/arch.png)。本项目用黑白图案代替轨迹，横向展示状态变化，纵向并排比较同一锚点的不同尝试。所有图案、数值和网络结构均按 B2 实验重新绘制。
+
+| 分图 | 对应数据和读法 |
+| --- | --- |
+| ①② | 训练图案和中心按区域汇总，黑方块面积表示区域均值。①每行只展示同一簇中的三个样本。②的配对和均方误差在原始 64 × 64 分辨率下计算。 |
+| ③④ | 从首轮强化学习中 38 号锚点的第一份输入取得噪声。③只改变噪声幅度，④展示一次网络调用。图中像素按 0.5 阈值显示，网络读取连续值。 |
+| ⑤ | 17、42 号图案来自对应几何中心。假设参考图案配到 17 号，用来说明两项重建损失和分类损失分别作用在哪些分支。 |
+| ⑥⑧ | 同一轮训练、同一个目标、同一个 38 号锚点。⑥的行号和⑧的列号一一对应。组内权重取自历史校准和组内标准化之后的非负优势。 |
+| ⑦⑨ | 训练完成后的 M2 在第 0 个开发目标上的记录，波长 0.800 μm。⑦的两个方阵保持数据原有的行列次序，圆面积按统一比例编码。⑨实心圆标出预计误差最小的 13 张。 |
+
+[绘图数据](figures/plates.npz)存储区域均值、五档噪声显示图和四条训练轨迹的显示图、误差、权重与高度。开发题的成品和功率直接读取[候选档案](../results/b2.npz)。[绘图程序](figures/render.py)把相邻材料像素合成带孔洞的矢量轮廓，再由 [TikZ 源文件](figures/model.tex)排版。编号与连线、公式、图案位置、文字均可分别编辑。
+
+在仓库根目录运行以下命令。绘图环境使用 Python 3.10 或更高版本、XeLaTeX、TikZ、standalone、xeCJK 和 fontspec。英文字体为 Times New Roman，中文为宋体和华文中宋，可在源文件开头调整。
+
+```sh
+python -m pip install numpy "shapely>=2" "pymupdf>=1.24" lxml
+python docs/figures/render.py
+```
+
+总图和九张分图输出到 `.work/figures/`。脚本保留中间排版文件供检查，发布到首页的是 SVG。
