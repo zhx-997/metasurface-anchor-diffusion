@@ -1,0 +1,39 @@
+%% MetaGen B2 超表面逆设计，按讨论中的九步方案绘制
+flowchart LR
+    Expert["专家样本<br/>一张已知的图案<br/>和它的整体高度"]
+    A["① 建立锚点库<br/>把相似的图案分组<br/>每组选一个代表形状"]
+    B["② 给专家图案配对<br/>平移对齐后，找出<br/>形状最像的那个锚点"]
+    C["③ 给全部锚点加噪<br/>保留大致轮廓<br/>给图案和高度加随机变化"]
+    Goal["电磁要求<br/>目标分光比例和波长"]
+    D["④ SongUNet 去噪<br/>按要求修改图案和高度<br/>同时预测锚点匹配分数"]
+    E["⑤ 对照专家算误差<br/>最近的一个锚点<br/>图案和高度像专家吗？<br/>全部锚点<br/>匹配分数符合标签吗？"]
+    F["⑥ 用同一个模型生成候选<br/>从全部锚点出发，反复调用④<br/>训练时每个锚点多试几次"]
+    G["⑦ RCWA 电磁仿真<br/>仿真每个候选的分光效果<br/>和目标逐个方向比较"]
+    H["⑧ 根据表现继续学习<br/>ARMed 用历史表现调整奖励<br/>GRPO 在同一锚点内比较<br/>同时保留部分专家监督"]
+    Input["输入新的电磁要求<br/>指定分光比例和波长<br/>固定训练好的模型参数"]
+    I["⑨ AI 粗筛<br/>快速预测每个候选的分光效果<br/>留下预计误差较小的方案"]
+    J["RCWA 精筛与输出<br/>仿真入围方案，选误差最小的<br/>输出图案、高度和分光结果"]
+    Expert --> B
+    A --> B
+    A --> C
+    B -->|专家答案和匹配标签| E
+    Goal --> D
+    C --> D
+    D --> E
+    E -.->|用专家误差更新模型| D
+    D -->|沿用监督训练学到的参数| F
+    F -->|强化学习时| G
+    G -->|电磁误差| H
+    H -.->|用仿真奖励和监督误差更新同一个模型| D
+    Input --> F
+    F -->|正式使用时| I
+    I --> J
+    classDef geometry fill:#eef5ff,stroke:#3971ba,color:#103a70
+    classDef electric fill:#e8f8f4,stroke:#138170,color:#075853
+    classDef feedback fill:#fff5e6,stroke:#c27022,color:#893c0a
+    classDef shared fill:#163f73,stroke:#163f73,color:#ffffff
+    class Expert,A,B,C geometry
+    class Goal,G,Input,I,J electric
+    class E,H feedback
+    class D,F shared
+    linkStyle 7,11 stroke:#c36020,stroke-width:3px,stroke-dasharray:8 5
