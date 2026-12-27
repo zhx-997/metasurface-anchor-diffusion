@@ -7,4 +7,9 @@ storage/
 *.ckpt
 *.npz
 !results/b2.npz
+!results/howard/reference.npz
+!results/howard/digitized.npz
+!results/howard/ga-check.npz
+!results/howard/finalists.npz
+!results/howard/loaded.npz
 !docs/figures/plates.npz

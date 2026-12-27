@@ -1,0 +1,49 @@
+{
+  "grid": {
+    "n": 120,
+    "gap": 90,
+    "pml": 16,
+    "steps": 8000,
+    "sample_mm": 0.0,
+    "sample_er": 1.0,
+    "sample_loss": 0.0,
+    "substrate_mm": 0.254,
+    "substrate_er": 2.2,
+    "substrate_loss": 0.0009,
+    "loss_ghz": 15.0
+  },
+  "seed": 2025,
+  "population": 40,
+  "generations": 25,
+  "windows": [
+    [
+      10.0,
+      14.0
+    ],
+    [
+      20.0,
+      24.0
+    ]
+  ],
+  "passbands": [
+    [
+      4.0,
+      8.0
+    ],
+    [
+      16.0,
+      18.0
+    ],
+    [
+      26.0,
+      30.0
+    ]
+  ],
+  "pass_step_GHz": 0.1,
+  "pol": "y",
+  "crossover": "two-point",
+  "mutation": 0.008333333333333333,
+  "selection": "NSGA-II",
+  "fitness": "Howard (6.1), minimize both printed terms",
+  "steps": 8000
+}
