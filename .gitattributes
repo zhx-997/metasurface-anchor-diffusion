@@ -3,3 +3,5 @@
 *.svg -text
 *.gif binary
 *.mp4 binary
+*.webp binary
+*.png binary

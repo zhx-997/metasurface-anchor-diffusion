@@ -2,16 +2,15 @@
 
 给定入射波长与 49 个衍射级次的目标透射功率，生成器从 64 个几何锚点出发，经 **两步条件去噪** 生成候选结构。正向网络筛选 13 个候选，严格耦合波分析（RCWA）复核后输出误差最小的 64 × 64 二值图案及其整体高度。
 
-[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[评估结果](#evaluation)　[推理视频](docs/replay/b2.mp4?raw=true)
+[光路视频 · 1080p](docs/optics/bench.mp4?raw=true)　[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[推理回放](#inference)　[评估结果](#evaluation)
 
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/07-power.svg" />
-  <img src="docs/replay/b2.gif" width="100%" alt="M2 推理回放。38 号锚点完成两步去噪后进入前 13 名。RCWA 复核后，38 号结构误差最低，为 47.386%，未达到 10% 阈值。" />
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/optics/bench.png" />
+  <source type="image/webp" srcset="docs/optics/bench.webp" />
+  <img src="docs/optics/bench.gif" width="100%" alt="近红外分光三维示意。800 nm 光束垂直入射二氧化硅超表面。镜头依次展示实验台、38 号候选、周期微结构、五个主要透射方向和观察屏上的 37 个传播级次。" />
 </picture>
 
-**推理回放 · 目标 0**　波长 0.800 μm，周期 2.86 μm。38 号候选在预测与仿真排名中均为第一，最终高度为 1.010525 μm。其相对 L1 误差为 **47.386%**，超过 10% 达标阈值。
-
-22 秒循环演示依次呈现加噪、两步去噪、候选排序和三维结构。该目标从生成到 RCWA 复核实际用时 3.821 秒。[回放数据与渲染方法](docs/architecture.md#推理动画)
+**800 nm 近红外分光 · 三维示意**　微结构取自 M2 为开发目标 0 生成的 38 号候选。白线标出入射光和功率最高的五个透射方向，观察屏显示全部 37 个传播级次。光斑位置由衍射角确定，亮度按 RCWA 仿真功率压缩显示。该候选的相对 L1 误差为 47.386%。[目标与仿真光斑对照](docs/optics/comparison.svg) · [光路与数据说明](docs/optics/README.md)
 
 <a name="architecture"></a>
 
@@ -439,6 +438,19 @@ for name in ("M2", "Official"):
 </details>
 
 </details>
+
+<a name="inference"></a>
+
+## 推理回放
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/07-power.svg" />
+  <img src="docs/replay/b2.gif" width="100%" alt="M2 推理回放。38 号锚点完成两步去噪后进入前 13 名。RCWA 复核后，38 号结构误差最低，为 47.386%，未达到 10% 阈值。" />
+</picture>
+
+**开发目标 0**　波长 0.800 μm，周期 2.86 μm。38 号候选在预测与仿真排名中均为第一，最终高度为 1.010525 μm。其相对 L1 误差为 **47.386%**，超过 10% 达标阈值。
+
+22 秒循环演示依次呈现加噪、两步去噪、候选排序和三维结构。该目标从生成到 RCWA 复核实际用时 3.821 秒。[高清推理视频](docs/replay/b2.mp4?raw=true) · [回放数据与渲染方法](docs/architecture.md#推理动画)
 
 <a name="evaluation"></a>
 
