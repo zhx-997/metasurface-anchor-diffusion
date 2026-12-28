@@ -6,7 +6,7 @@
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/optics/bench.png" />
-  <source type="image/webp" srcset="docs/optics/bench.webp" />
+  <source media="(prefers-reduced-motion: no-preference)" srcset="docs/optics/bench.webp" />
   <img src="docs/optics/bench.gif" width="100%" alt="近红外分光三维示意。800 nm 光束垂直入射二氧化硅超表面。镜头依次展示实验台、38 号候选、周期微结构、五个主要透射方向和观察屏上的 37 个传播级次。" />
 </picture>
 
