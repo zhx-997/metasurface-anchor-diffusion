@@ -21,7 +21,7 @@
 
 系统沿用 MetaGen 的 SongUNet 和 B2 光学配置，采用 DiffusionDrive 的多锚点截断扩散思路，并借鉴 DiffusionDriveV2 的组内采样方法。实线表示数据传递，虚线表示两种训练反馈对同一生成器的更新。
 
-[网络结构与公式](docs/architecture.md) · [TikZ 源文件](docs/figures/model.tex) · [动画源码](docs/replay/render.py)
+[网络结构与公式](docs/architecture.md) · [TikZ 源文件](docs/figures/model.tex) · [推理回放源码](docs/replay/render.py) · [九段动画的数据与重绘方法](docs/architecture.md#分环节动画)
 
 | 阶段 | 执行环节 | 参数与输出 |
 | --- | --- | --- |
@@ -70,9 +70,12 @@ python verify.py
 
 ## ① 锚点聚类
 
-![左边三行分别展示三个簇中的样本和平均图案。右边比较不同锚点数量下，验证图案的误差中位数与第 90 百分位。](docs/figures/01-centers.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/01-centers.svg" />
+  <img src="docs/replay/01-centers.gif" width="100%" alt="2、14、37 号簇分别有 49、14、30 个不同的图案。逐个计入样本后，簇内均值形成连续的几何锚点。" />
+</picture>
 
-[build_bank](b2/anchors.py) 对 2,000 条训练记录的二值图案逐像素去重，将每张图展平为 4,096 维向量，再用 K-means 计算 64 个连续中心。图中每行展示同一簇的三个样本，黑方块面积表示区域平均材料占比。
+[build_bank](b2/anchors.py) 从 2,000 条训练记录中取出 1,988 种不同的二值图案，展平后用 K-means 分成 64 簇。动画按既定分组逐个计入样本，黑方块面积表示区域内的材料占比。[静态图与锚点数对照](docs/figures/01-centers.svg)
 
 <details>
 <summary>3 项设计评审 · 聚类特征、中心表示与锚点数</summary>
@@ -95,9 +98,12 @@ python verify.py
 
 ## ② 锚点配对
 
-![同一张训练图案向下循环移动 4 行、向右移动 35 列，最近的中心从 15 号变成 47 号，均方误差从 0.0965 降至 0.0745。](docs/figures/02-alignment.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/02-alignment.svg" />
+  <img src="docs/replay/02-alignment.gif" width="100%" alt="参考图案循环下移 4 行、右移 35 列后，最近中心从 15 号变成 47 号，均方误差从 0.0965 降至 0.0745。" />
+</picture>
 
-[pair](b2/anchors.py) 用快速傅里叶变换计算参考图案与各锚点的周期互相关，返回最近锚点编号、行列位移和对齐后的图案。示例中，参考图案循环下移 4 行、右移 35 列后，匹配编号从 15 变为 47。
+[pair](b2/anchors.py) 用快速傅里叶变换计算周期互相关，一次比较每个中心的 4,096 种位移。曲线只画出通往最优位移的一条路径。参考图案下移 4 行、右移 35 列后，最近中心从 15 号变为 47 号。[配对前后对照图](docs/figures/02-alignment.svg)
 
 <details>
 <summary>2 项设计评审 · 几何误差与周期对齐</summary>
@@ -125,9 +131,12 @@ python verify.py
 
 ## ③ 前向加噪
 
-![38 号锚点在同一噪声样本下的五档扰动。黑色表示数值大于等于 0.5 的位置。](docs/figures/03-noise.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/03-noise.svg" />
+  <img src="docs/replay/03-noise.gif" width="100%" alt="固定 38 号锚点和同一份高斯噪声，逐渐增加噪声幅度。按 0.5 阈值显示时，σ 达到 0.5 后有 1,599 个像素相对起点翻转。" />
+</picture>
 
-[starts](b2/anchors.py) 将锚点图案和归一化高度组合成两通道状态 `A`。加噪过程按 `x = A + σ ε` 对各元素独立采样标准高斯噪声。推理从 σ = 0.5 开始，图中阈值仅用于显示，去噪网络接收连续值。
+[starts](b2/anchors.py) 将图案和归一化高度组成两通道状态 `A`。动画固定一份标准高斯噪声 ε，展示 `A + σ ε` 随 σ 的变化。推理直接取 σ = 0.5。按 0.5 阈值显示时，共有 1,599 个像素相对起点翻转。[训练样本的五档噪声对照](docs/figures/03-noise.svg)
 
 <details>
 <summary>3 项设计评审 · 高度初始化、扰动分布与锚点识别率</summary>
@@ -157,9 +166,12 @@ python verify.py
 
 ## ④ 反向去噪
 
-![带噪图案经条件 SongUNet 编码和解码，预测修改量与当前状态相加得到结构，另一个分支输出几何匹配分数。](docs/figures/04-denoising.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/04-denoising.svg" />
+  <img src="docs/replay/04-denoising.gif" width="100%" alt="沿用③的带噪状态。第一次调用 SongUNet 后将输入与结构估计取平均，第二次直接取结构估计。按 0.5 阈值显示时，两次更新分别翻转 307、1,251 个像素。" />
+</picture>
 
-[Generator.forward](b2/generator.py) 接收当前状态、噪声等级和 50 维电磁条件。SongUNet 预测图案与高度的残差，分类分支从解码器末端提取特征。返回值为结构估计和每个锚点的几何匹配分数。
+[Generator.forward](b2/generator.py) 根据当前状态、噪声等级和 50 维电磁条件，返回结构估计与匹配分数。第一步取③的带噪输入与结构估计的均值。第二步接收这个连续状态，直接输出结构估计。扫描线左侧为更新后的图案。[单次调用的网络结构](docs/figures/04-denoising.svg)
 
 <details>
 <summary>4 项设计评审 · 网络选型、条件注入、残差基准与采样调度</summary>
@@ -197,9 +209,12 @@ python verify.py
 
 ## ⑤ 监督损失
 
-![示例中，17 号参与图案和高度重建，也参加几何分类。42 号只参加分类。监督损失更新同一套网络参数。](docs/figures/05-loss.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/05-loss.svg" />
+  <img src="docs/replay/05-loss.gif" width="100%" alt="第一次反馈。监督训练第 31 步，38 号承担图案与高度重建，64 个锚点共同参与分类。三项损失合计 0.28677，梯度传回共享生成器和条件映射层。" />
+</picture>
 
-[supervised_backward](b2/generator.py) 累积图案重建、高度重建和几何分类三项损失的梯度。每条参考记录仅有一个重建分支，全部 64 个锚点参与分类。图中假设参考结构与 17 号锚点匹配。
+**第一次反馈来自已知结构。** 监督训练第 31 步，只有匹配的 38 号分支计算图案和高度重建损失，64 个分支都参与分类。[supervised_backward](b2/generator.py) 分 8 批累积梯度，随后统一更新生成器和条件输入层。[静态图中的 17 号示例](docs/figures/05-loss.svg)
 
 <details>
 <summary>4 项设计评审 · 监督范围、负标签、双分类与条件梯度</summary>
@@ -234,9 +249,12 @@ python verify.py
 
 ## ⑥ 候选结构生成
 
-![首轮强化学习中，38 号锚点分成四条路径，每条按顺序显示初始扰动、第一次更新、最终图案和高度。](docs/figures/06-candidates.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/06-candidates.svg" />
+  <img src="docs/replay/06-candidates.gif" width="100%" alt="首轮强化学习中，38 号锚点独立采样四次。四列依次显示各自的初始扰动、两次更新与最终高度。轨迹编号沿用至⑦和⑧。" />
+</picture>
 
-强化学习调用 [sample](b2/feedback.py)，每个锚点生成 4 条轨迹，保存连续状态和动作对数概率。推理调用 [generate](b2/generator.py)，每个锚点生成一个候选，再由 `decode` 输出二值图案和高度。图中四行来自首轮强化学习的 38 号锚点。
+强化学习调用 [sample](b2/feedback.py)，每个锚点独立采样 4 次，保存连续状态与动作对数概率。⑥至⑧跟踪首轮训练中 38 号锚点的同一组轨迹。推理时 [generate](b2/generator.py) 每个锚点只生成一个候选。[四条轨迹的逐步对照](docs/figures/06-candidates.svg)
 
 <details>
 <summary>2 项设计评审 · 状态传递与多候选生成</summary>
@@ -255,9 +273,12 @@ python verify.py
 
 ## ⑦ 物理反馈
 
-![第 0 个开发目标的 38 号候选经过 RCWA 仿真。两组 7 × 7 圆点分别表示仿真和目标透射功率，相对误差为 47.39%。](docs/figures/07-power.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/07-power.svg" />
+  <img src="docs/replay/07-power.gif" width="100%" alt="⑥的四个候选依次与同一目标比较。三幅方阵分别表示 RCWA 仿真功率、目标功率与逐项绝对差。四条轨迹的相对 L1 误差依次为 1.1088、1.2054、1.1845、1.1406。" />
+</picture>
 
-[solve](b2/selection.py) 对二值结构执行七阶 RCWA，提取中央 7 × 7 个透射级次的功率。两幅矩阵按相同比例绘制，圆面积对应透射功率。目标 0 的零级功率为 0.0639，M2 候选 38 的仿真值为 0.0776。
+[solve](b2/selection.py) 对二值结构执行七阶 RCWA，提取中央 7 × 7 个透射级次的功率。将 49 项绝对差相加，除以目标总功率，得到⑧使用的相对 L1 误差。三幅方阵的圆面积共用同一标尺。[开发目标 0 的静态对照图](docs/figures/07-power.svg)
 
 <details>
 <summary>3 项设计评审 · 仿真条件、物理引导与可制造性</summary>
@@ -282,9 +303,12 @@ python verify.py
 
 ## ⑧ 奖励优化
 
-![第⑥步同一锚点的四个候选按仿真误差作组内比较。第 1、4 个候选获得正的组内权重，策略梯度与监督梯度共同更新生成器。](docs/figures/08-rewards.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/08-rewards.svg" />
+  <img src="docs/replay/08-rewards.gif" width="100%" alt="第二次反馈。四个仿真误差转换成奖励，校准并在组内标准化后负值截为零。轨迹 1、4 的权重分别为 1.347 和 0.523。策略梯度与 0.1 倍监督梯度共同更新生成器。" />
+</picture>
 
-[RewardHistory.advantages](b2/feedback.py) 接收形状为 `[64, 4]` 的误差矩阵，先校准奖励，再按锚点计算组内相对优势。图中各列对应⑥的四条训练轨迹，第 1、4 条轨迹参与策略梯度更新。
+**第二次反馈来自仿真误差。** [RewardHistory.advantages](b2/feedback.py) 校准奖励后，在每组内计算相对优势。第 1、4 条轨迹获得正权重。策略梯度经动作对数概率传回生成器，与 0.1 倍监督梯度相加。此时冻结条件输入层 `map_label`。[奖励计算图](docs/figures/08-rewards.svg)
 
 <details>
 <summary>4 项设计评审 · 奖励门槛、去噪步数、历史校准与参数更新</summary>
@@ -317,9 +341,12 @@ python verify.py
 
 ## ⑨ 最终筛选
 
-![开发目标 0 的 64 个候选中有 13 个入围。候选 38、60、59 的预测排名分别为 1、7、29。RCWA 最终选出候选 38。](docs/figures/09-selection.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/09-selection.svg" />
+  <img src="docs/replay/09-selection.gif" width="100%" alt="开发目标 0 的 64 个候选按预测误差排序，前 13 个进入 RCWA 复核。38 号的仿真误差为 47.386%，在入围结构中最低。" />
+</picture>
 
-[select](b2/selection.py) 对 64 个候选的预测误差做稳定升序排序，仅对前 13 个执行 RCWA。图中实心圆表示入围候选。目标 0 的最优候选为 38 号，误差 47.39%，超过 10% 的达标阈值。
+[select](b2/selection.py) 按预测误差从小到大选出 13 个候选，再按 RCWA 仿真误差确定最终结构。动画中的空心圆和实心圆分别表示预测值和仿真值。开发目标 0 的 38 号误差最低，为 47.386%，超过 10% 的达标阈值。[候选排名对照图](docs/figures/09-selection.svg)
 
 <details>
 <summary>4 项设计评审 · 分类分数的作用、排序目标、仿真预算与漏选风险</summary>

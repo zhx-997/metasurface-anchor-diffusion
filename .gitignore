@@ -9,3 +9,4 @@ storage/
 !results/b2.npz
 !docs/figures/plates.npz
 !docs/replay/states.npz
+!docs/replay/stages.npz
