@@ -1,12 +1,27 @@
 # 基于多锚点条件扩散的光学超表面逆设计（MetaGen B2）
 
-系统根据入射波长和 49 个衍射级次的目标透射功率，确定超表面周期单元的 **64 × 64 二值图案与整体高度**。生成器从 64 个几何锚点出发，经两步条件去噪得到 64 个候选。正向网络按预测误差选出 13 个候选，经严格耦合波分析（RCWA）复核后，系统返回误差最小的结构。
+给定入射波长与 49 个衍射级次的目标透射功率，生成器从 64 个几何锚点出发，经 **两步条件去噪** 生成候选结构。正向网络筛选 13 个候选，严格耦合波分析（RCWA）复核后输出误差最小的 64 × 64 二值图案及其整体高度。
 
-[运行与验证](#verification) · [数据接口](#interfaces) · [评估结果](#evaluation) · [网络结构与公式](docs/architecture.md) · [TikZ 源文件](docs/figures/model.tex)
+[高清演示 · MP4](docs/replay/b2.mp4?raw=true)　[系统架构](#architecture)　[运行与验证](#verification)　[数据接口](#interfaces)　[评估结果](#evaluation)
+
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/07-power.svg" />
+  <img src="docs/replay/b2.gif" width="100%" alt="M2 推理回放。38 号锚点完成两步去噪后进入前 13 名。RCWA 复核后，38 号结构误差最低，为 47.386%，未达到 10% 阈值。" />
+</picture>
+
+**推理回放 · 目标 0**　波长 0.800 μm，周期 2.86 μm。38 号候选在预测与仿真排名中均为第一，最终高度为 1.010525 μm。其相对 L1 误差为 **47.386%**，超过 10% 达标阈值。
+
+22 秒循环演示依次呈现加噪、两步去噪、候选排序和三维结构。该目标从生成到 RCWA 复核实际用时 3.821 秒。[回放数据与渲染方法](docs/architecture.md#推理动画)
+
+<a name="architecture"></a>
+
+## 系统架构
 
 ![系统架构。实线表示数据传递，虚线表示几何监督和电磁奖励对共享生成器的参数更新。](docs/B2-system.svg)
 
-系统沿用 MetaGen 的 SongUNet 和 B2 光学配置，采用 DiffusionDrive 的多锚点截断扩散思路，并借鉴 DiffusionDriveV2 的组内采样方法。几何配对决定监督标签，仿真功率决定候选的最终排名。
+系统沿用 MetaGen 的 SongUNet 和 B2 光学配置，采用 DiffusionDrive 的多锚点截断扩散思路，并借鉴 DiffusionDriveV2 的组内采样方法。实线表示数据传递，虚线表示两种训练反馈对同一生成器的更新。
+
+[网络结构与公式](docs/architecture.md) · [TikZ 源文件](docs/figures/model.tex) · [动画源码](docs/replay/render.py)
 
 | 阶段 | 执行环节 | 参数与输出 |
 | --- | --- | --- |
