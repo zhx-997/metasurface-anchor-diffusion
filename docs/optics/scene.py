@@ -20,6 +20,7 @@ DISTANCE = 45.
 SIDE = 176.
 MM = .01
 SHOTS = {"bench":5, "mount":4, "relief":6, "split":4, "orders":5}
+STORY_SHOTS = {"target":0, "bridge":3}
 
 
 class Sample:
@@ -44,6 +45,7 @@ class Sample:
         assert np.abs(self.offsets).max()<SIDE/2
         self.p = self.power[good]
         self.relative = self.p/self.p.max()
+        self.desired = self.target[good]/self.p.max()
 
 
 def smooth(t):
@@ -352,13 +354,14 @@ def holder(m):
     ring("Focus wheel",(-8,-38,Z),.8,6.2,11,m["black"],Y,.23)
 
 
-def sensor_pattern(sample):
+def sensor_pattern(sample,display_target):
     # 只为显示正入射、空气侧出射的各级次。光斑半径为观察屏的绘图参数。
     size=2048
     screen=np.zeros((size,size),np.float32)
     pos=((sample.offsets/SIDE)+.5)*size-.5
     spread=size/SIDE
-    for (cx,cy),power in zip(pos,sample.relative,strict=True):
+    levels=sample.desired if display_target else sample.relative
+    for (cx,cy),power in zip(pos,levels,strict=True):
         row=slice(max(0,int(cy)-256),min(size,int(cy)+257))
         col=slice(max(0,int(cx)-256),min(size,int(cx)+257))
         y,x=np.ogrid[row,col]
@@ -375,7 +378,7 @@ def sensor_pattern(sample):
     return image
 
 
-def screen(m,sample,levels):
+def screen(m,sample,levels,display_target):
     for sign in (-1,1):
         block("Screen rail",(DISTANCE+.5,sign*92,Z),(8,8,192),m["black"],.88)
         block("Screen rail",(DISTANCE+.5,0,Z+sign*92),(8,176,8),m["anodized"],.75)
@@ -396,7 +399,7 @@ def screen(m,sample,levels):
     mat,drive=luminous("NIR readout",7.)
     tree=mat.node_tree
     texture=tree.nodes.new("ShaderNodeTexImage")
-    texture.image=sensor_pattern(sample)
+    texture.image=sensor_pattern(sample,display_target)
     texture.interpolation='Linear'
     tree.links.new(texture.outputs["Color"],drive.node.inputs["Color"])
     levels.append((drive,7.))
@@ -429,7 +432,7 @@ def visible_paths(sample,levels):
     cylinder("Incident spot",(.04,0,Z),.31,.03,mat,X,0)
 
 
-def build_bench(sample,levels):
+def build_bench(sample,levels,display_target=False):
     m={
         "anodized":surface("Anodized alloy",.04,.77,.34,520),
         "black":surface("Black oxide",.019,.68,.29,380),
@@ -445,7 +448,7 @@ def build_bench(sample,levels):
     breadboard(m)
     collimator(m)
     holder(m)
-    screen(m,sample,levels)
+    screen(m,sample,levels,display_target)
     visible_paths(sample,levels)
     block("Dark wall",(0,431,254),(1460,5,780),m["void"],0)
     block("Side wall",(-666,0,254),(5,890,780),m["void"],0)
@@ -518,6 +521,22 @@ def aim(camera,position,at,lens,stop):
     camera.data.lens=lens
     camera.data.dof.focus_distance=vector.length
     camera.data.dof.aperture_fstop=stop
+
+
+def bridge_view(camera,sample,t):
+    # 首帧俯视中央单元，顶面宽度等于全片画幅的 30%。末帧与微结构镜头共用机位。
+    f=smooth(t)
+    radius=11.
+    angle=math.radians(-90+29*f)
+    tilt=math.atan2(radius,7.45-.64)*f
+    focus=Vector((-.95*f,.18*f,sample.h*(1-f)+.64*f))
+    camera.data.lens=60+4*f
+    distance=(1-f)*60*PERIOD/(.30*36)+f*math.hypot(radius,7.45-.64)
+    ray=Vector((math.sin(tilt)*math.cos(angle),math.sin(tilt)*math.sin(angle),math.cos(tilt)))
+    camera.location=focus+distance*ray
+    camera.rotation_euler=(tilt,0.,angle+math.pi/2)
+    camera.data.dof.focus_distance=distance
+    camera.data.dof.aperture_fstop=2.6-1.48*f
 
 
 def view(camera,shot,t,levels):
@@ -598,23 +617,29 @@ def shoot(shot,args):
     sample=Sample()
     levels=[]
     scene=scene_setup(args.size,args.samples)
-    if shot=="relief":
+    if shot in ("relief","bridge"):
         build_relief(sample)
     else:
-        build_bench(sample,levels)
+        build_bench(sample,levels,display_target=shot=="target")
     out=args.out.resolve()
     out.mkdir(parents=True,exist_ok=True)
     def frame(seconds,file):
-        view(scene.camera,shot,seconds,levels)
+        if shot=="bridge":
+            bridge_view(scene.camera,sample,seconds)
+        else:
+            view(scene.camera,"orders" if shot=="target" else shot,seconds,levels)
         scene.render.filepath=str(file)
         bpy.ops.render.render(write_still=True)
+    if shot=="target":
+        frame(1.,out/"target.png")
+        return
     if args.stills:
         for t in args.stills:
             assert 0<=t<=1
             frame(t,out/f"{shot}-{round(t*100):03}.png")
             print("STILL",shot,t,round(time.monotonic()-t0,2),flush=True)
         return
-    count=FPS*SHOTS[shot]
+    count=FPS*(SHOTS | STORY_SHOTS)[shot]
     command=[str(args.ffmpeg),"-y","-loglevel","error","-f","image2pipe","-framerate",str(FPS),
              "-vcodec","png","-i","pipe:0","-an","-c:v","libx264","-pix_fmt","yuv420p",
              "-crf","12","-threads","4","-preset","fast","-g",str(FPS),
@@ -640,7 +665,7 @@ if __name__=="__main__":
     parser.add_argument("--size",type=int,default=1920)
     parser.add_argument("--samples",type=int,default=32)
     parser.add_argument("--stills",type=float,nargs="+")
-    parser.add_argument("--shots",nargs="+",choices=SHOTS,default=list(SHOTS))
+    parser.add_argument("--shots",nargs="+",choices=SHOTS | STORY_SHOTS,default=list(SHOTS))
     opts=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     for shot in opts.shots:
         shoot(shot,opts)

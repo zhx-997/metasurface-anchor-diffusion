@@ -11,3 +11,4 @@ storage/
 !docs/figures/case.npz
 !docs/replay/states.npz
 !docs/replay/stages.npz
+!docs/replay/story.npz

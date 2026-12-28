@@ -1,6 +1,12 @@
 # 38 号超表面的近红外分光
 
-[24 秒光路视频](bench.mp4?raw=true) · [实验台静帧](bench.png) · [训练与推理对照图](../figures/case.svg) · [系统架构](../../README.md#architecture)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="bench.png" />
+  <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="bench.webp" />
+  <img src="bench.gif" width="100%" alt="近红外分光三维示意。800 nm 光束垂直入射二氧化硅超表面，观察屏显示 37 个传播级次。" />
+</picture>
+
+[24 秒光路视频](bench.mp4?raw=true) · [74 秒完整影片](../replay/design.mp4?raw=true) · [实验台静帧](bench.png) · [训练与推理对照图](../figures/case.svg) · [系统架构](../../README.md#architecture)
 
 本片用三维模型展示透射式超表面如何将法向入射光分配到多个方向。实验台、光源和观察屏是为说明光路搭建的虚拟场景。周期单元的图案、高度与各级次的透射功率取自[候选存档](../../results/b2.npz)。画面中的白线标记近红外光路，器件性能依据 RCWA 计算结果评价。
 

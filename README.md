@@ -1,16 +1,16 @@
 # 基于多锚点条件扩散的光学超表面逆设计（MetaGen B2）
 
-给定入射波长与 49 个衍射级次的目标透射功率，生成器从 64 个几何锚点出发，经 **两步条件去噪** 生成候选结构。正向网络筛选 13 个候选，严格耦合波分析（RCWA）复核后输出误差最小的 64 × 64 二值图案及其整体高度。
-
-[光路视频 · 1080p](docs/optics/bench.mp4?raw=true)　[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[推理回放](#inference)　[评估结果](#evaluation)
-
 <picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/optics/bench.png" />
-  <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="docs/optics/bench.webp" />
-  <img src="docs/optics/bench.gif" width="100%" alt="近红外分光三维示意。800 nm 光束垂直入射二氧化硅超表面。镜头依次展示实验台、38 号候选、周期微结构、五个主要透射方向和观察屏上的 37 个传播级次。" />
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/replay/design.png" />
+  <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="docs/replay/design.webp" />
+  <img src="docs/replay/design.gif" width="100%" alt="从目标光斑到超表面分光。以 800 nm 目标光斑为起点，回顾几何监督和电磁奖励对同一生成器的两次反馈。固定模型参数后，经两步去噪和筛选得到 38 号结构，再回到三维实验台对照目标光斑与仿真光斑。" />
 </picture>
 
-**800 nm 近红外分光 · 三维示意**　微结构取自 M2 为开发目标 0 生成的 38 号候选。白线标出入射光和功率最高的五个透射方向，观察屏显示全部 37 个传播级次。光斑位置由衍射角确定，亮度按 RCWA 仿真功率压缩显示。该候选的相对 L1 误差为 47.386%。[目标与仿真光斑对照](docs/optics/comparison.svg) · [光路与数据说明](docs/optics/README.md)
+[完整影片 · 74 秒 · 1080p](docs/replay/design.mp4?raw=true)　[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[推理回放](#inference)　[评估结果](#evaluation)
+
+给定波长与 49 个衍射级次的目标透射功率，生成器从 64 个几何锚点出发，经**两步条件去噪**生成候选结构。正向网络选出 13 个候选，再用严格耦合波分析（RCWA）复核，输出误差最小的 64 × 64 二值图案及其高度。
+
+**从目标光斑到分光结果**　片头给出 800 nm 下的开发目标 0。影片先回顾训练中的两次反馈，再固定 M2 的参数，按该目标生成并筛选结构。片尾将 38 号图案展开为三维周期单元，在同一观察面上对照目标和仿真光斑。实验台为三维示意，光斑位置按衍射角投影，亮度取自仿真功率。[影片时间轴](docs/architecture.md#从目标光斑到分光结果) · [独立光路视频](docs/optics/bench.mp4?raw=true) · [光斑对照图](docs/optics/comparison.svg) · [光路与数据说明](docs/optics/README.md)
 
 <a name="architecture"></a>
 
