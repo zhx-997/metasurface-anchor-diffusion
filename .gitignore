@@ -8,5 +8,6 @@ storage/
 *.npz
 !results/b2.npz
 !docs/figures/plates.npz
+!docs/figures/case.npz
 !docs/replay/states.npz
 !docs/replay/stages.npz

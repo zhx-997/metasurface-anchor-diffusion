@@ -2,7 +2,7 @@
 
 给定入射波长与 49 个衍射级次的目标透射功率，生成器从 64 个几何锚点出发，经 **两步条件去噪** 生成候选结构。正向网络筛选 13 个候选，严格耦合波分析（RCWA）复核后输出误差最小的 64 × 64 二值图案及其整体高度。
 
-[高清演示 · MP4](docs/replay/b2.mp4?raw=true)　[系统架构](#architecture)　[运行与验证](#verification)　[数据接口](#interfaces)　[评估结果](#evaluation)
+[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[评估结果](#evaluation)　[推理视频](docs/replay/b2.mp4?raw=true)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/figures/07-power.svg" />
@@ -17,17 +17,32 @@
 
 ## 系统架构
 
-![系统架构。实线表示数据传递，虚线表示几何监督和电磁奖励对共享生成器的参数更新。](docs/B2-system.svg)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/B2-system.svg" />
+  <img src="docs/replay/system.gif" width="100%" alt="系统架构总图。上路⑤把图案、高度和分类的监督梯度传回④。下路⑧用⑦的仿真误差和⑥的动作记录计算策略梯度，叠加本轮 0.1 倍监督梯度后传回同一个④。推理时⑥直接进入⑨。" />
+</picture>
 
-系统沿用 MetaGen 的 SongUNet 和 B2 光学配置，采用 DiffusionDrive 的多锚点截断扩散思路，并借鉴 DiffusionDriveV2 的组内采样方法。实线表示数据传递，虚线表示两种训练反馈对同一生成器的更新。
+**两条虚线都回到④的 SongUNet。** 上路⑤根据已知图案和高度计算监督损失，更新生成器及条件输入层。下路⑧用⑦的仿真误差给⑥保存的动作加权，策略梯度与本轮 0.1 倍监督梯度在加号处汇合。此时条件输入层冻结。推理时参数固定，⑥直接把候选交给⑨。
 
-[网络结构与公式](docs/architecture.md) · [TikZ 源文件](docs/figures/model.tex) · [推理回放源码](docs/replay/render.py) · [九段动画的数据与重绘方法](docs/architecture.md#分环节动画)
+[总图视频 · 32 秒](docs/replay/system.mp4?raw=true) · [静态矢量图](docs/B2-system.svg) · [网络结构与公式](docs/architecture.md) · [总图源码与数据](docs/architecture.md#架构总图与实验图) · [分环节动画](docs/architecture.md#分环节动画)
 
 | 阶段 | 执行环节 | 参数与输出 |
 | --- | --- | --- |
 | 监督训练 | [① 锚点聚类](#stage-1) · [② 锚点配对](#stage-2) · [③ 前向加噪](#stage-3) · [④ 反向去噪](#stage-4) · [⑤ 监督损失](#stage-5) | 从随机权重开始，以重建和分类损失更新生成器，得到 M1 |
 | 强化学习 | [⑥ 候选结构生成](#stage-6) · [⑦ 物理反馈](#stage-7) · [⑧ 奖励优化](#stage-8) | 从 M1 继续训练，每轮仿真 64 组 × 4 个候选，得到 M2 |
 | 推理 | [⑥ 候选结构生成](#stage-6) · [⑨ 最终筛选](#stage-9) | 固定生成器和正向网络参数，返回一个结构及其仿真结果 |
+
+系统沿用 MetaGen 的 SongUNet 和 B2 光学配置，采用 DiffusionDrive 的多锚点截断扩散思路，并借鉴 DiffusionDriveV2 的组内采样方法。各环节的实现、取舍及原始提问见下文。
+
+<a name="case-study"></a>
+
+## 38 号锚点的训练与推理记录
+
+![实验图。监督训练第 31 步的配对结果与 250 次更新的损失曲线，首轮强化学习四个候选的结构、仿真功率和组内权重，以及开发目标 0 的推理过程和六个变化像素。](docs/figures/case.svg)
+
+图 (a) 至 (c) 的 38 号表示同一个几何起点，三行分别取自监督训练、强化学习和开发集推理。图 (b) 中，第 1、4 条轨迹的仿真误差较小，获得正权重。图 (c) 的仿真功率与目标功率按同一比例绘制。
+
+图 (d) 固定开发目标 0、锚点和初始噪声。M1 和 M2 都选中 38 号候选，4,096 个像素中有 **6 个发生变化**，高度从 1.010152 μm 变为 1.010525 μm。相对 L1 误差由 47.239% 升至 47.386%。[放大查看实验图](docs/figures/case.svg) · [生成方法](docs/architecture.md#架构总图与实验图)
 
 <a name="verification"></a>
 
