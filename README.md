@@ -3,14 +3,16 @@
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/replay/design.png" />
   <source media="(prefers-reduced-motion: no-preference)" type="image/webp" srcset="docs/replay/design.webp" />
-  <img src="docs/replay/design.gif" width="100%" alt="从目标光斑到超表面分光。以 800 nm 目标光斑为起点，回顾几何监督和电磁奖励对同一生成器的两次反馈。固定模型参数后，经两步去噪和筛选得到 38 号结构，再回到三维实验台对照目标光斑与仿真光斑。" />
+  <img src="docs/replay/design.gif" width="100%" alt="从 800 nm 目标光斑出发，回顾几何监督和电磁奖励如何更新同一生成器。M2 经过两步去噪与筛选得到 38 号结构。角标跟随中央周期单元，随后在三维实验台上追踪最亮的 (1, −1) 级和偏差最大的 (2, −2) 级。" />
 </picture>
 
-[完整影片 · 74 秒 · 1080p](docs/replay/design.mp4?raw=true)　[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[推理回放](#inference)　[评估结果](#evaluation)
+[分章视频 · 74 秒 · 1080p](docs/replay/design.mp4?raw=true)　[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[推理回放](#inference)　[评估结果](#evaluation)
 
 给定波长与 49 个衍射级次的目标透射功率，生成器从 64 个几何锚点出发，经**两步条件去噪**生成候选结构。正向网络选出 13 个候选，再用严格耦合波分析（RCWA）复核，输出误差最小的 64 × 64 二值图案及其高度。
 
-**从目标光斑到分光结果**　片头给出 800 nm 下的开发目标 0。影片先回顾训练中的两次反馈，再固定 M2 的参数，按该目标生成并筛选结构。片尾将 38 号图案展开为三维周期单元，在同一观察面上对照目标和仿真光斑。实验台为三维示意，光斑位置按衍射角投影，亮度取自仿真功率。[影片时间轴](docs/architecture.md#从目标光斑到分光结果) · [独立光路视频](docs/optics/bench.mp4?raw=true) · [光斑对照图](docs/optics/comparison.svg) · [光路与数据说明](docs/optics/README.md)
+**800 nm 分光示例**　影片从开发目标 0 出发，回顾两次训练反馈，再用固定参数的 M2 生成结构。38 号候选保留了最亮的 (1, −1) 级，但 (2, −2) 级只接收到入射功率的 1.04%，比目标低 9.27 个百分点。全部 49 个级次的相对 L1 误差为 47.386%。
+
+实验台为三维示意，光斑位置和亮度分别依据衍射角和仿真功率绘制。[影片时间轴](docs/architecture.md#从目标光斑到分光结果) · [独立光路视频](docs/optics/bench.mp4?raw=true) · [光斑对照图](docs/optics/comparison.svg) · [光路与数据说明](docs/optics/README.md)
 
 <a name="architecture"></a>
 

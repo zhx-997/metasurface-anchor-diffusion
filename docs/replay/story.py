@@ -40,7 +40,26 @@ class Sequence(Example):
         self.training_input=self.a+.25*self.e_train
         self.peak_group=max(self.goal.max(),self.sim.max())
         self.order=int(np.argmax(np.abs(self.target-self.power[self.winner])))
+        self.bright=int(self.power[self.winner].argmax())
+        assert self.bright==int(self.target.argmax())==30
         assert self.order==36 and self.winner==38 and np.flatnonzero(self.adv>0).tolist()==[0,3]
+
+
+class Tracks:
+    def __init__(self,shots,c):
+        with np.load(shots/"tracks.npz",allow_pickle=False) as data:
+            self.index={int(key):j for j,key in enumerate(data["indices"])}
+            self.xy={key:data[key].astype(float)*[W,HEIGHT]
+                     for key in ("bridge","relief","bench","split","orders")}
+        assert len(self.index)==37 and self.xy["orders"].shape==(120,37,2)
+        for order,j in self.index.items():
+            np.testing.assert_allclose(self.xy["orders"][-1,j],screen_geometry(c,order),atol=.01)
+        np.testing.assert_allclose(self.xy["bridge"][-1],self.xy["relief"][0],atol=.01)
+        np.testing.assert_allclose(self.xy["bridge"][0,:4],
+                                   [[504,189],[936,189],[936,621],[504,621]],atol=.01)
+
+    def spot(self,shot,frame,order):
+        return self.xy[shot][frame,self.index[order]]
 
 
 class Frame(Sheet):
@@ -87,13 +106,21 @@ class Frame(Sheet):
             self.line((left,top+d*i),(left+w,top+d*i),ink=108,width=1)
         for i,value in enumerate(values):
             row,col=divmod(i,7)
-            if row+.5<=cut*7 and value>0:
-                self.disc(left+(col+.5)*d,top+(row+.5)*d,.448*d*np.sqrt(value/peak),WHITE)
+            if value>0:
+                self.disc(left+(col+.5)*d,top+(row+.5)*d,.448*d*np.sqrt(value/peak),
+                          WHITE if row+.5<=cut*7 else 83)
         if 0<cut<1:
             self.line((left-5,top+w*cut),(left+w+5,top+w*cut),ink=WHITE,width=2.6)
         if mark>=0:
             row,col=divmod(mark,7)
             self.rect(left+d*col,top+d*row,d,d,ink=WHITE,stroke=3)
+
+    def bracket(self,center,r,ink=WHITE,inner=.42):
+        x,y=center
+        for dx in (-1,1):
+            for dy in (-1,1):
+                self.line((x+dx*r,y+dy*r*inner),(x+dx*r,y+dy*r),(x+dx*r*inner,y+dy*r),
+                          ink=ink,width=2.6)
 
     def route(self,points,part,dashed=False):
         coords=np.asarray(points,dtype=float)
@@ -278,18 +305,20 @@ def rollout(c,t):
 
 def rewards(c,t):
     p=Frame().title("电磁奖励参与参数更新","强化学习    首轮  ·  冻结条件输入层",8,4 if t>=32.4 else None)
-    p.label(223,184,"同组轨迹",31)
-    p.label(199,242,"误差",25,"song",ink=GREY)
-    p.label(345,242,"权重",25,"song",ink=GREY)
+    p.label(249,184,"同组轨迹",31)
+    for x,name in ((191,"误差"),(305,"校准奖励"),(419,"权重")):
+        p.label(x,242,name,24,"song",ink=GREY)
     for i in range(4):
         y=305+i*76
-        p.label(63,y,i+1,26,"bold")
-        p.cell(c.paths[2,i],111,y,48,False)
-        p.label(207,y,f"{c.errors[i]:.4f}",27,"roman")
-        if t>=29.9+.24*i:
+        p.label(53,y,i+1,26,"bold")
+        p.cell(c.paths[2,i],99,y,46,False)
+        p.label(191,y,f"{c.errors[i]:.4f}",26,"roman")
+        if t>=29.77+.11*i:
+            p.label(305,y,f"{c.scores[i]:.4f}",26,"roman")
+        if t>=30.35+.12*i:
             if c.adv[i]>0:
-                p.rect(288,y-24,114,48,WHITE)
-            p.label(345,y,f"{c.adv[i]:.3f}",29,"bold",ink=0 if c.adv[i]>0 else GREY)
+                p.rect(369,y-24,100,48,WHITE)
+            p.label(419,y,f"{c.adv[i]:.3f}",29,"bold",ink=0 if c.adv[i]>0 else GREY)
     p.network(356,0,progress(t,32.20,33.30),True)
     if t>=32.12:
         p.label(720,183,"五轮更新得到 M2",28)
@@ -333,11 +362,19 @@ def inference(c,t):
         p.label(570,245,"SongUNet",36,"bold")
         a,b=c.binary[step-1],c.binary[step]
         begin=37.42 if step==1 else 39.16
-        part=progress(t,begin,begin+1.23)
+        part=progress(t,begin,begin+1.08)
         reveal(p,a,b,1078,385,392,part)
-        p.label(570,339,f"σ = {(.50,.25)[step-1]:.2f}",37,"italic")
-        p.label(570,438,"输入与估计取均值" if step==1 else "直接输出结构估计",27)
-        p.label(570,536,"网络传递连续状态",25,"song",ink=GREY)
+        p.label(570,320,f"σ = {(.50,.25)[step-1]:.2f}",37,"italic")
+        p.label(570,409,"输入与估计取均值" if step==1 else "直接输出结构估计",27)
+        for j,tag in enumerate(("输入","第一步","第二步")):
+            x=434+j*136
+            if j<step or (j==step and part==1):
+                p.cell(c.binary[j],x,532,89,False)
+            elif j==step:
+                reveal(p,a,b,x,532,89,part)
+            else:
+                p.rect(x-45,487,90,90,ink=99,stroke=1.2)
+            p.label(x,610,tag,23,"song",ink=WHITE if j==step else 168)
         if part==1:
             p.label(1078,638,f"h = {c.h[step]:.6f} μm",30,"roman")
         else:
@@ -384,12 +421,13 @@ def ranking(c,t):
     else:
         p.label(1198,614,f"38 号    E = {c.measured[c.winner]:.3%}",29)
         p.label(1198,659,"高于 10% 达标阈值",24,"song",ink=GREY)
-    if t>=43.9:
+    if t>=43.43:
         move=progress(t,44.7,45.72)
         dim=progress(t,44.55,45.07)
         p.im=p.im.point(lambda v:round(v*(1-dim)+BG*dim))
         p.pen=ImageDraw.Draw(p.im)
-        p.cell(c.masks[c.winner],1198-478*move,390+15*move,305+127*move,False)
+        reveal_size=progress(t,43.43,43.74)
+        p.cell(c.masks[c.winner],1198-478*move,390+15*move,232+73*reveal_size+127*move,False)
         if t>=45.07:
             ink=round(BG+(WHITE-BG)*progress(t,45.07,45.4))
             p.label(720,118,"38 号周期单元",36,ink=ink)
@@ -414,32 +452,53 @@ def ambient(image):
     return cv2.addWeighted(image,1.,cv2.resize(glow,SIZE),.68,0.)
 
 
+def order_name(index):
+    m,n=divmod(index,7)
+    return f"({m-3}, {n-3})".replace("-","−")
+
+
+def power_key(p,c,index,matched):
+    # 两条功率线共用同一比例，长度取自存档，独立于屏面显示亮度。
+    p.label(65,220,order_name(index),37,"roman","lm")
+    for y,label,power in ((294,"目标",c.target[index]),(392,"仿真",c.power[c.winner,index])):
+        p.label(65,y,label,25,"song","lm")
+        p.label(294,y,f"{power:.2%}",31,"roman","rm")
+        p.line((65,y+35),(294,y+35),ink=123,width=1.3)
+        p.line((65,y+35),(65+229*matched*power/c.peak,y+35),ink=WHITE,width=6)
+
+
 def opening(c,t,target,returning=False):
     p=Frame()
     p.im.paste(0,(0,0,W*S,HEIGHT*S))
-    p.label(51,134,"给定目标光斑" if not returning else "回到目标光斑",45,anchor="lm")
-    p.label(51,204,"开发目标 0",29,"song","lm")
-    p.line((51,251),(324,251),ink=184)
-    p.label(51,312,"λ = 800 nm",37,"roman","lm")
-    p.label(51,372,"TE 偏振  ·  法向入射",27,"song","lm")
+    p.label(72,134,"给定目标光斑" if not returning else "回到目标光斑",45,anchor="lm")
+    p.label(72,204,"开发目标 0",29,"song","lm")
+    p.line((72,251),(342,251),ink=184)
+    p.label(72,312,"λ = 800 nm",37,"roman","lm")
+    p.label(72,372,"TE 偏振  ·  法向入射",27,"song","lm")
     p.label(1239,139,"目标透射功率",31)
-    cut=1. if returning else progress(t,.15,2.27)
-    marked=c.order if returning or t>=3.45 else int(c.target.argmax())
+    cut=1. if returning else progress(t,.08,1.54)
+    marked=c.order if returning or t>=3.45 else c.bright
     p.matrix(c.target,1239,335,260,c.peak,cut,marked if cut==1 else -1)
-    p.label(1239,518,"49 项功率  +  波长",26,"song")
+    p.label(1239,512,"49 项功率  +  波长",26,"song")
     if returning:
-        p.label(1239,581,"M2 推理",32)
+        p.label(1239,567,"M2 推理",32)
     elif cut==1:
-        m,n=divmod(marked,7)
-        detail=f"({m-3}, {n-3})    {c.target[marked]:.2%}".replace("-","−")
-        p.label(1239,568,detail,30,"roman")
-    base=target.copy()
+        p.label(1239,564,f"{order_name(marked)}    {c.target[marked]:.2%}",31,"roman")
     if cut==1.:
         x,y=screen_geometry(c,marked)
-        d=25+8*(1-progress(t,3.45,3.9)) if marked==c.order and not returning else 26
-        p.rect(x-d,y-d,2*d,2*d,ink=WHITE,stroke=2.)
-    overlay=p.finish()
-    return cv2.max(base,overlay)
+        start=3.45 if marked==c.order else 1.54
+        d=21 if returning else 21+9*(1-progress(t,start,start+.4))
+        p.bracket((x,y),d)
+        p.label(72,453,"标记级次",24,"song","lm",GREY)
+        p.label(310,453,order_name(marked),31,"roman","rm")
+    else:
+        # 屏上的级次并非等距排列，按矩阵行号逐行读取物理位置。
+        row=min(int(7*cut),6)
+        for col in range(7):
+            index=7*row+col
+            if c.target[index]>0:
+                p.bracket(screen_geometry(c,index),19.5,173,inner=.64)
+    return cv2.max(target,p.finish())
 
 
 def print_mask(c,plate,t):
@@ -455,12 +514,95 @@ def print_mask(c,plate,t):
     return dark
 
 
+def tracked_ink(base,p,alpha):
+    if alpha<=0:
+        return base
+    # 轮廓的深色细边让标注在镜面高光和暗场上都可辨认。
+    ink=p.finish()
+    x,y,w,h=cv2.boundingRect(ink)
+    if not w or not h:
+        return base
+    region=np.s_[max(0,y-5):y+h+5,max(0,x-5):x+w+5]
+    a=ink[region]
+    halo=cv2.GaussianBlur(cv2.dilate(a,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(5,5))),(7,7),1.1)
+    image=base[region]
+    composite=cv2.max(cv2.subtract(image,cv2.convertScaleAbs(halo,alpha=.83)),a)
+    image[:]=switch(image,composite,alpha)
+    return base
+
+
+def dimension(p,a,b,center,offset,name):
+    direction=(b-a)/np.linalg.norm(b-a)
+    normal=np.array([-direction[1],direction[0]])
+    if np.dot((a+b)/2-center,normal)<0:
+        normal=-normal
+    for v in (a,b):
+        p.line(v+normal*6,v+normal*(offset+9),width=1.4,ink=WHITE)
+    start,end=a+normal*offset,b+normal*offset
+    mid=(start+end)*.5
+    for v,d in ((start,direction),(end,-direction)):
+        p.line(v,mid-d*20,width=1.7,ink=WHITE)
+        p.poly((v,v+14*d-5*normal,v+14*d+5*normal),WHITE)
+    p.label(*mid,name,32,"italic")
+
+
+def period_mark(p,coords):
+    corners=coords[:4]
+    center=corners.mean(0)
+    for i,vertex in enumerate(corners):
+        for adjacent in (corners[i-1],corners[(i+1)%4]):
+            p.line(vertex,vertex+.108*(adjacent-vertex),width=3.,ink=WHITE)
+    dimension(p,corners[0],corners[1],center,36,"P")
+    if np.linalg.norm(corners[1]-coords[5])>88:
+        dimension(p,corners[1],coords[5],center,42,"h")
+
+
+def lab_marks(p,coords,t):
+    # 按入射方向依次标出光源出口、偏振片和样片。光轴上的投影随相机移动。
+    for j,(i,label) in enumerate(((2,"光源"),(1,"偏振片"),(0,"超表面"))):
+        x,y=coords[i]
+        span=progress(t,.08+.49*j,.54+.49*j)
+        if span<=0:
+            continue
+        end=y-8-span*(y-209)
+        p.line((x,y-9),(x,end),width=1.7,ink=WHITE)
+        p.disc(x,y,5,ink=WHITE)
+        if span==1:
+            p.label(x,end-28,label,27)
+
+
+def landmarks(base,c,tracks,shot,i,fade):
+    if shot=="mount" or fade==0:
+        return base
+    p=Frame()
+    p.im.paste(0,(0,0,W*S,HEIGHT*S))
+    if shot in ("bridge","relief"):
+        period_mark(p,tracks.xy[shot][i])
+        if shot=="relief":
+            fade*=1-progress(i,21,49)
+    elif shot=="bench":
+        lab_marks(p,tracks.xy[shot][i],i/FPS)
+        fade*=1-progress(i,71,91)
+    elif shot=="split":
+        x,y=tracks.spot(shot,i,c.bright)
+        fade*=progress(i,14,27)
+        p.bracket((x,y),28)
+        p.line((x-26,y+23),(x-44,y+39),(x-91,y+39),ink=WHITE,width=1.9)
+        p.label(x-105,y+39,f"{order_name(c.bright)}    {c.power[c.winner,c.bright]:.2%}",30,"roman","rm")
+    elif shot=="orders":
+        key=c.bright if i<52 else c.order
+        fraction=progress(i,0 if i<52 else 52,14 if i<52 else 66)
+        p.bracket(tracks.spot(shot,i,key),22+5*(1-fraction))
+        power_key(p,c,key,fraction)
+    return tracked_ink(base,p,fade)
+
+
 @lru_cache(maxsize=8)
 def caption(name):
     p=Frame()
     p.im.paste(0,(0,0,W*S,HEIGHT*S))
     title,subtitle={
-        "bridge":("38 号二氧化硅超表面","周期 2.86 μm  ·  高度 1.0105 μm"),
+        "bridge":("38 号二氧化硅超表面","P = 2.86 μm  ·  h = 1.0105 μm"),
         "bench":("近红外分光","800 nm  ·  TE 偏振  ·  三维示意"),
         "mount":("法向入射","从基底侧照明"),
         "split":("透射方向","标出功率最高的五个级次"),
@@ -490,8 +632,11 @@ def comparison(c,target,actual,t):
     p.line((52,116),(1388,116),ink=120)
     p.label(720,193,"38 号结构",32)
     p.cell(c.masks[c.winner],720,390,244)
-    p.label(720,585,"周期 2.86 μm",26,"song",ink=GREY)
-    p.label(720,631,"高度 1.0105 μm",26,"song",ink=GREY)
+    p.label(655,581,"级次",27,"song",ink=GREY)
+    p.label(755,581,order_name(c.order),31,"roman")
+    diff=100*(c.target[c.order]-c.power[c.winner,c.order])
+    if t>=69.7:
+        p.label(720,635,f"低于目标 {diff:.2f} 个百分点",27)
     p.route(((485,389),(565,389)),progress(t,68.47,69.46))
     p.route(((875,389),(955,389)),progress(t,69.38,70.14))
     xmark,ymark=screen_geometry(c,c.order)
@@ -503,16 +648,40 @@ def comparison(c,target,actual,t):
         p.paste(Image.fromarray(cv2.resize(patch,(400*S,400*S),interpolation=cv2.INTER_AREA)),
                 center-200,215)
         p.rect(center-200,215,400,400,ink=138,stroke=1.5)
-        if t>=69.44:
-            x=center+(xmark*SIZE[0]/W-960)*400/836
-            y=415+(ymark*SIZE[0]/W-485)*400/836
-            d=16+8*(1-progress(t,69.44,70.16))
-            p.rect(x-d,y-d,d*2,d*2,ink=WHITE,stroke=2.)
-            p.label(center,659,f"(2, −2)     {power:.2%}",31,"roman")
+        x=center+(xmark*SIZE[0]/W-960)*400/836
+        y=415+(ymark*SIZE[0]/W-485)*400/836
+        p.bracket((x,y),15+8*(1-progress(t,68.45,69.2)))
+        p.label(center+195,658,f"{power:.2%}",31,"roman","rm")
+        p.line((center-195,658),(center+67,658),ink=108,width=1.6)
+        extent=262*progress(t,68.5,69.63)*power/c.peak
+        if extent>0:
+            p.rect(center-195,652,extent,12,ink=WHITE)
     p.line((52,707),(1388,707),ink=120)
     p.label(52,755,"49 个级次按同一目标复核",27,"song","lm",GREY)
     p.label(1388,755,f"相对 L1 误差   {c.measured[c.winner]:.3%}     ·     达标阈值   10%",28,anchor="rm")
     return p.finish()
+
+
+def screen_transition(c,plate,layout,part,center,marker):
+    # 保持屏面长宽比和级次坐标，把读出区域移入对照图。返回片头时只移动目标屏。
+    native=np.array([542.,67.,836.])
+    docked=np.array([center-200.,215.,400.])*SIZE[0]/W
+    # 背景先退出，读出区域再移动，避免同一光斑同时出现在两个位置。
+    travel=np.clip((part-.1)/.78,0.,1.)
+    x,y,w=np.rint(native+(docked-native)*travel).astype(int)
+    blank=np.full_like(plate,BG)
+    base=switch(plate,blank,progress(part,0.,.10))
+    base=switch(base,layout,progress(part,.88,1.))
+    tile=cv2.resize(plate[67:903,542:1378],(w,w),interpolation=cv2.INTER_AREA)
+    base[y:y+w,x:x+w]=tile
+    if marker>0:
+        overlay=Frame()
+        overlay.im.paste(0,(0,0,W*S,HEIGHT*S))
+        point=np.asarray(screen_geometry(c,c.order))*SIZE[0]/W
+        screen=(np.array([x,y])+(point-native[:2])*w/native[2])*W/SIZE[0]
+        overlay.bracket(screen,22-7*travel)
+        base=tracked_ink(base,overlay,marker)
+    return base
 
 
 def footage(path):
@@ -544,6 +713,7 @@ def drawings(c,target):
 
 
 def sequence(c,shots,out):
+    tracks=Tracks(shots,c)
     with Image.open(shots/"target.png") as front:
         assert front.mode=="L" and front.size==SIZE
         target=ambient(np.asarray(front))
@@ -557,7 +727,8 @@ def sequence(c,shots,out):
     yield plate
     count=1
     for n,pixels in enumerate(bridge,1):
-        yield optics(pixels,"bridge",progress(n,3,14))
+        fade=progress(n,3,14)
+        yield landmarks(optics(pixels,"bridge",fade),c,tracks,"bridge",n,fade)
         count+=1
     assert count==72
     # 依次沿用同一候选的微结构、光源、样片、主透射方向和屏面读出。
@@ -574,6 +745,7 @@ def sequence(c,shots,out):
             if shot=="relief":
                 fade=min(1.,(stop-1-i)/9.)
             last=optics(pixels,"bridge" if shot=="relief" else shot,fade)
+            last=landmarks(last,c,tracks,shot,i,fade)
             count+=1
             yield last
         assert count==stop-start
@@ -584,10 +756,13 @@ def sequence(c,shots,out):
     for n in range(6*FPS):
         t=68+n/FPS
         view=comparison(c,target,last,t) if t<70.2 else poster
-        if t<68.48:
-            view=switch(last,view,progress(t,68,68.48))
-        if t>=73.14:
-            view=switch(view,cover,progress(t,73.14,73.91))
+        if t<68.98:
+            f=progress(t,68.02,68.98)
+            view=screen_transition(c,last,view,f,1175,progress(t,68,68.2))
+        if t>=72.95:
+            f=1-progress(t,72.95,73.87)
+            view=screen_transition(c,target,view,f,265,1-progress(t,73.51,73.85))
+            view=switch(view,cover,progress(t,73.73,73.93))
         yield view
 
 
@@ -605,8 +780,10 @@ def encoder(out,kind):
                "-map","[loop]","-an","-gifflags","+transdiff+offsetting","-loop","0","-final_delay","12",
                "-map_metadata","-1",str(out/"design.gif")]
     else:
-        args+=["-an","-c:v","libx264","-threads","4","-preset","slow","-crf","16",
-               "-pix_fmt","yuv420p","-movflags","+faststart","-map_metadata","-1",str(out/"design.mp4")]
+        args+=["-f","ffmetadata","-i",str(HERE/"chapters.ffmeta"),"-map","0:v:0",
+               "-map_chapters","1","-map_metadata","1","-an","-c:v","libx264","-threads","4",
+               "-force_key_frames","chapters","-preset","slow","-crf","16",
+               "-pix_fmt","yuv420p","-movflags","+faststart",str(out/"design.mp4")]
     return subprocess.Popen(args,stdin=subprocess.PIPE)
 
 
@@ -631,9 +808,9 @@ def encode_web(frames,delays,out,mux):
             x,y=box[:2]
             patch=image.crop(box).convert("RGBA")
             patch.putalpha(Image.fromarray(changed).crop(box))
-            patch.save(part,lossless=True,method=4)
+            patch.save(part,lossless=True,method=6)
         else:
-            image.save(part,quality=82,method=4)
+            image.save(part,quality=82,method=6)
         previous=a
         blend="+b" if sparse else "-b"
         args.extend(["-frame",part.name,f"+{ms}+{x}+{y}+0{blend}"])

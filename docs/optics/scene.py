@@ -7,6 +7,7 @@ import time
 
 import bmesh
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
 import numpy as np
 
@@ -42,6 +43,7 @@ class Sample:
         assert good.sum()==37 and np.all(self.power[~good]==0.)
         normal = np.sqrt(1-u[good]**2-v[good]**2)
         self.offsets = DISTANCE*np.stack((u[good],v[good]),axis=1)/normal[:,None]
+        self.indices = np.flatnonzero(good)
         assert np.abs(self.offsets).max()<SIDE/2
         self.p = self.power[good]
         self.relative = self.p/self.p.max()
@@ -563,6 +565,44 @@ def view(camera,shot,t,levels):
         strength.default_value=power*peak
 
 
+def project_tracks(directory):
+    # 直接复用渲染机位和原始三维坐标。坐标以画面左上角为原点，按宽、高分别归一化。
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    stage=bpy.context.scene
+    stage.render.resolution_x=1920
+    stage.render.resolution_y=1080
+    stage.camera=link("Projection",bpy.data.cameras.new("Projection"),(0,0,0),None)
+    camera=stage.camera
+    sample=Sample()
+    half=PERIOD/2
+    corners=[Vector((x,y,z)) for z in (sample.h,0.) for x,y in (
+        (-half,half),(half,half),(half,-half),(-half,-half))]
+    spots=[xyz((DISTANCE,dy,Z+dz)) for dy,dz in sample.offsets]
+    axis=[xyz((0,0,Z)),xyz((-100,0,Z)),xyz((-190,0,Z))]
+    tracks={"indices":sample.indices}
+    for name,points in (("bridge",corners),("relief",corners),("split",spots),
+                        ("orders",spots),("bench",axis)):
+        count=FPS*(SHOTS | STORY_SHOTS)[name]
+        xy=np.empty((count,len(points),2),dtype="f4")
+        for j in range(count):
+            if name=="bridge":
+                bridge_view(camera,sample,j/(count-1))
+            else:
+                view(camera,name,j/(count-1),[])
+            bpy.context.view_layer.update()
+            for k,point in enumerate(points):
+                u,v,d=world_to_camera_view(stage,camera,point)
+                assert d>0
+                xy[j,k]=u,1-v
+        tracks[name]=xy
+    np.testing.assert_allclose(tracks["bridge"][-1],tracks["relief"][0],atol=1.e-5)
+    np.testing.assert_allclose(tracks["bridge"][0,:4]*[1920,1080],
+                               [[672,252],[1248,252],[1248,828],[672,828]],atol=.01)
+    directory.mkdir(exist_ok=True,parents=True)
+    np.savez_compressed(directory/"tracks.npz",**tracks)
+    print("Camera paths",[(k,v.shape) for k,v in tracks.items()])
+
+
 def scene_setup(size,samples):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene=bpy.context.scene
@@ -665,7 +705,11 @@ if __name__=="__main__":
     parser.add_argument("--size",type=int,default=1920)
     parser.add_argument("--samples",type=int,default=32)
     parser.add_argument("--stills",type=float,nargs="+")
+    parser.add_argument("--tracks-only",action="store_true",help="Project the existing camera paths without rendering")
     parser.add_argument("--shots",nargs="+",choices=SHOTS | STORY_SHOTS,default=list(SHOTS))
     opts=parser.parse_args(sys.argv[sys.argv.index("--")+1:])
-    for shot in opts.shots:
-        shoot(shot,opts)
+    if opts.tracks_only or "bridge" in opts.shots:
+        project_tracks(opts.out.resolve())
+    if not opts.tracks_only:
+        for shot in opts.shots:
+            shoot(shot,opts)
