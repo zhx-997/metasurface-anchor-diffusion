@@ -29,6 +29,7 @@ python -m fss.audit
 
 | 命令 | 检查内容 | 预期输出 |
 | --- | --- | --- |
+| `python -m fss.section61` | 复算 0.250 mm 基板的原图、搜索和已有复核数据 | 已确认的五张版图、待补的 954 号及与 0.254 mm 的对照 |
 | `python -m fss.prony` | 前 8,000 步外推和 60,000 步实算 | 5 个算例 × 3 种时序处理的误差 |
 | `python -m fss.search_check` | 从 909 个频点重新计算两个代价与门槛 | 逐项核对搜索表，输出复核名单 |
 | `python -m fss.confirm` | 用长时序核对短记录、外推及延长计算 | 每个入选编号的 8,000、40,000、60,000 步读数 |
@@ -116,6 +117,54 @@ python -m fss.convergence --output .work/convergence.csv
 <a id="search"></a>
 
 ## 从随机种群重新搜索
+
+<a id="resume250"></a>
+
+### 从 GitHub 上的 0.250 mm 记录继续
+
+使用 `research/dual-resonance-fss` 分支。先在仓库根目录执行 `python -m fss.section61`，仅核对存档。检查 25 代编码可另运行 `python -m fss.genetic results/howard/section61 --replay`，需要 DEAP。下面的命令供后续接手者使用，需要前文的 CUDA、CuPy 和 DEAP 环境。
+
+将 [section61 目录](../../results/howard/section61/)完整复制到一个新的工作目录，保留其中的 `confirmed` 子目录。以下是 PowerShell 命令。已有副本时直接使用该副本，跳过复制。
+
+```powershell
+New-Item -ItemType Directory -Path .work -Force
+if (Test-Path -LiteralPath .work/continue61) { throw "Choose a new work directory" }
+Copy-Item -LiteralPath results/howard/section61 -Destination .work/continue61 -Recurse
+```
+
+按顺序执行下列命令。每条命令成功后再执行下一条。第一条读取六份已完成的长时序，只需新增第 954 号。用生成的 `confirmed.csv` 检查第 108 号仍是最早达标个体。第二条给它附加 3.048 mm 厚的无损样品，相对介电常数分别为 2 和 4。第三条核对全部入选结构的前 8,000 步、40,000 和 60,000 步读数、加载响应、编号和基板厚度。
+
+```sh
+python -m fss.confirm --results .work/continue61 --solve .work/continue61/confirmed
+python -m fss.loading --history .work/continue61 --confirmed .work/continue61/confirmed --solve 108 --file .work/continue61/loaded.npz
+python -m fss.section61 --results .work/continue61
+```
+
+第一条命令生成 `finalists.npz` 和 `confirmed.csv`。两者均已存在时使用 `python -m fss.confirm --results .work/continue61` 核对，避免覆盖已有结果。保留 0.254 mm 对照。原版图的加载数据在 `reference.npz` 中，搜索出的第 108 号使用独立的 `loaded.npz`。仓库提供了 1,000 张版图在 909 个核对频点的结果及入选 7 张的原始短时记录。1,000 份完整短时文件保存在原工作目录。
+
+### 从头重复论文第 6.1 节的 0.250 mm 搜索
+
+按前文安装 CuPy、CUDA 和 DEAP。执行下面的命令可以从随机种群完成整个[正文厚度复现](section61.md)，并用同一厚度重算论文原版图。
+
+```sh
+python -m fss.section61 --build .work/section61
+python -m fss.section61 --results .work/section61/results
+python -m fss.genetic .work/section61/results --replay
+```
+
+第一条命令会进行 1,000 个个体的电磁求解和后续长时复核。搜索过程中断后，在同一数值环境下再次运行相同命令，程序检查协议、空气参考和已完成的位串后继续。每个新实验使用独立工作目录。已有完整输出时用第二条命令复算，第三条命令单独核对种群生成顺序。
+
+仅重新求解原图案及其介质加载，可以运行 `python -m fss.section61 --reference .work/section61`。该命令保留空载、有限样品、介质侧出射及场变换的计算文件。完整构建会复用同一工作目录中已完成的原版图算例。使用原论文核对参数图和场图对应关系时，另安装 PyMuPDF 和 Pillow，再运行 `python -m fss.section61 --pdf "dissertation.pdf"`。这项检查读取仓库中的 0.250 mm 存档和指定的原始 PDF。
+
+要将自行读取的图线和场图统计也保存进新算例，先执行上述 `--reference` 命令，随后执行以下命令，再执行 `--build`。该步骤可选，电磁求解和随机搜索只需要仓库中的版图和数值基准。
+
+```sh
+python -m fss.paper "dissertation.pdf" --work .work/section61 --output .work/section61/paper/digitized.npz
+```
+
+程序对相同的空域、电磁网格和原版图时序采用逐点相等检查。跨设备重算时，GPU 的浮点运算差异可能触发此检查。仓库中的数据可直接通过 CPU 命令复算。
+
+### 0.254 mm 的英制尺寸对照
 
 ```sh
 python -m fss.genetic .work/ga1000

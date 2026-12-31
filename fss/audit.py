@@ -123,7 +123,8 @@ def check_spectra(data, paper):
             print(" ", length, notches(f, s["s21"], high).round(3).tolist(),
                   "finite P max 2-32 GHz", round(float(power(s).max()), 6))
         curves[name] = finite["s21"], shift
-    for key in ("horizontal", "rounded_thickness"):
+    extra_cases = ("horizontal", "rounded_thickness") if "rounded_thickness" in data else ("horizontal",)
+    for key in extra_cases:
         case = sample_plane(data, key, False)
         print(key, notches(f, case["s21"], 26).round(3).tolist())
     return f, curves

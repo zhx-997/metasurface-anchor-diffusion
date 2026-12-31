@@ -109,13 +109,15 @@ def check(rows, levels):
     return selected
 
 
-def export(source, dest):
+def export(source, dest, *, include_timing=True):
     rows = read_log(source)
     settings = json.loads((source/"protocol.json").read_text(encoding="utf-8"))
     if len(rows) != 1000 or settings["steps"] != 8000:
         raise ValueError("Publication requires all 1,000 trials")
     levels = checked_spectra(source, rows)
     check(rows, levels)
+    if not include_timing:
+        rows = [{k:v for k,v in row.items() if k!="seconds"} for row in rows]
     dest.mkdir(parents=True, exist_ok=True)
     with (dest/"ga-check.npz").open("xb") as f:
         np.savez_compressed(f, db=levels, mhz=np.concatenate(grids()))

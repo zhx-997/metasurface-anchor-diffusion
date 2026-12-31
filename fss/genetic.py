@@ -53,12 +53,14 @@ def save(path, **arrays):
     partial.rename(path)
 
 
-def search(root, seed, steps):
+def search(root, seed, steps, substrate=.254):
     from .fdtd import Grid, Solver
     from .reference import slab
 
     size, generations = 40, 25
-    g = Grid(steps=steps)
+    if substrate <= 0 or not np.isfinite(substrate):
+        raise ValueError("Expected a positive substrate thickness in mm")
+    g = Grid(steps=steps, substrate_mm=substrate)
     root.mkdir(exist_ok=True, parents=True)
     protocol = dict(grid=asdict(g), seed=seed, population=size, generations=generations,
                     windows=WINDOWS, passbands=PASSBANDS, pass_step_GHz=.1,
@@ -139,9 +141,11 @@ if __name__ == "__main__":
     p.add_argument("output", type=Path)
     p.add_argument("--seed", type=int, default=2025)
     p.add_argument("--steps", type=int, default=8000)
+    p.add_argument("--substrate", type=float, default=.254,
+                   help="Support thickness in mm: 0.25 in section 6.1, 0.254 in the inch-based control")
     p.add_argument("--replay", action="store_true")
     args = p.parse_args()
     if args.replay:
         replay(args.output)
     else:
-        search(args.output, args.seed, args.steps)
+        search(args.output, args.seed, args.steps, args.substrate)

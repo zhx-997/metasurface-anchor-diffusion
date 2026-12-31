@@ -12,4 +12,6 @@ storage/
 !results/howard/ga-check.npz
 !results/howard/finalists.npz
 !results/howard/loaded.npz
+!results/howard/section61/*.npz
+!results/howard/section61/confirmed/*.npz
 !docs/figures/plates.npz

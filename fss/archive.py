@@ -1,4 +1,5 @@
 import argparse
+import json
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,19 @@ RESULTS = ROOT / "results/howard"
 DT = 95.876e-15
 
 
+def search_grid(results):
+    """核对两份第 6.1 节搜索与共用空气参考的网格，返回原搜索参数。"""
+    protocol = json.loads((results/"protocol.json").read_text(encoding="utf-8"))
+    grid = protocol["grid"]
+    expected = dict(n=120, gap=90, pml=16, steps=8000, sample_mm=0., sample_er=1.,
+                    sample_loss=0., substrate_mm=grid["substrate_mm"], substrate_er=2.2,
+                    substrate_loss=.0009, loss_ghz=15.)
+    if (grid != expected or np.ceil(grid["substrate_mm"]*120/6.096) != 5
+            or protocol["steps"] != grid["steps"] or protocol["pol"] != "y"):
+        raise ValueError("Grid or polarization does not match the saved reference planes")
+    return grid
+
+
 def trace(file, key="trace"):
     with np.load(file, allow_pickle=False) as record:
         if "code" in record:
@@ -22,13 +36,13 @@ def trace(file, key="trace"):
     return values
 
 
-def collect(work):
+def collect(work, substrate_mm=.254):
     base = work / "published"
-    arrays = dict(code=REFERENCE, dt=DT)
+    arrays = dict(code=REFERENCE, dt=DT, substrate_mm=substrate_mm)
     for name in ("empty", "eps2", "eps4", "eps25"):
         folder = base / name
         with np.load(folder/"air.npz", allow_pickle=False) as a:
-            for key, value in dict(n=120, gap=90, pml=16, steps=60000, substrate_mm=.254,
+            for key, value in dict(n=120, gap=90, pml=16, steps=60000, substrate_mm=substrate_mm,
                                    substrate_er=2.2, substrate_loss=.0009, loss_ghz=15.).items():
                 if a[key].item() != value:
                     raise ValueError(f"Invalid {key} for {name}")
@@ -45,6 +59,10 @@ def collect(work):
                 arrays["air_load"] = air
             np.testing.assert_array_equal(air, arrays["air_load"])
             direct = work / "direct" / name
+            with np.load(direct/"slab.npz",allow_pickle=False) as slab:
+                for k, expected in (("substrate_mm",substrate_mm),("sample_er",er),
+                                    ("sample_loss",tangent),("sample_mm",3.048)):
+                    np.testing.assert_equal(slab[k].item(),expected)
             arrays["direct_"+name] = trace(direct/"y.npz")
             arrays["slab_"+name] = trace(direct/"slab.npz")
         arrays[name] = trace(folder/"y.npz")
@@ -52,8 +70,9 @@ def collect(work):
             s = spectrum(arrays[name], air, DT)
             for key, values in s.items():
                 np.testing.assert_allclose(values, stored[key], atol=1e-11, rtol=1e-11)
-    np.testing.assert_array_equal(arrays["air"], trace(work/"large120/air.npz"))
-    arrays["rounded_thickness"] = trace(work/"large120/y.npz")
+    if substrate_mm == .254:
+        np.testing.assert_array_equal(arrays["air"], trace(work/"large120/air.npz"))
+        arrays["rounded_thickness"] = trace(work/"large120/y.npz")
     with np.load(base/"eps25/field_y.npz", allow_pickle=False) as record:
         np.testing.assert_array_equal(record["ghz"], [10.8, 19.16])
         arrays["finite_field"] = record["tangential"]
@@ -62,6 +81,7 @@ def collect(work):
         for i, freq in enumerate((10.8, 19.16)):
             file = work/f"field_check/{label}/{freq:g}.npz"
             with np.load(file, allow_pickle=False) as d:
+                np.testing.assert_equal(d["substrate_mm"].item(),substrate_mm)
                 if d["frequency"].item() != freq or d["deviation"].item() > 1e-3:
                     raise ValueError("Field check failed")
                 maps.append(d["field"])

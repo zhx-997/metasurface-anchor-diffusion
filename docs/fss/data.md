@@ -4,6 +4,10 @@
 
 [results/howard/](../../results/howard/) 保存微波实验可复算的数据。原版图按工况名关联，独立搜索按个体编号 `number` 关联。原始电场、论文图线取样和模型外推值分开保存。脚本统一在仓库根目录运行，加载 NPZ 时关闭 pickle。
 
+下表和示例使用 0.254 mm 基板的对照数据。[section61/](../../results/howard/section61/) 单独保存 [0.250 mm 基板](section61.md)的搜索协议、搜索记录、复核时序和原图取样。该目录的 `reference.npz` 直接用 `empty` 保存正文厚度的空载结果，省去 `rounded_thickness`。`digitized.npz` 中的图线相同，场图相关系数按各自的电场重新计算。跨实验配对使用 `bits`。
+
+暂停时，`section61/shortlist.npz` 的每个键是十进制编号，对应一份形状为 `[8000, 4]` 的时序。`section61/confirmed/` 下的六个文件各自保存 `code`、`trace[60000, 4]` 和求解参数。第 954 号的长时序、第 108 号的加载时序和最终汇总表尚未生成。[接续命令](run.md#resume250)说明如何补齐这些文件。
+
 | 要查的内容 | 文件 | 读取程序 |
 | --- | --- | --- |
 | 原图案及其时域电场 | [reference.npz](../../results/howard/reference.npz) | [archive.py](../../fss/archive.py) · [audit.py](../../fss/audit.py) |
@@ -75,7 +79,8 @@ print(notches(s["ghz"], s["s21"], 26).round(2))
 | `local0`、`local1` | 该点是否是相对于左右邻点的局部极小值 |
 | `outside_min_dB` | 103 个指定带外点中的最低透射，单位 dB |
 | `sample_pass` | 两个局部谷和全部指定带外点均满足要求时为 1。要按所在文件区分初筛、外推和实算 |
-| `max_power`、`seconds` | 2–32 GHz 内的最大功率和，及当次 FDTD 求解用时，单位 s。用时不含模型初始化与文件写出 |
+| `max_power` | 2–32 GHz 内的最大功率和 |
+| `seconds` | 0.254 mm 记录中每个个体的 FDTD 求解用时，单位 s。用时不含模型初始化与文件写出。0.250 mm 公开表省去计时列 |
 
 `ga-check.npz` 的 `db` 形状为 `[1000, 909]`，第 0 行是第 1 个个体。列顺序由 `mhz` 给出，先放两个窗口及其左右各一个邻点，每组 403 列，再放带外三段 41、21、41 列。整行没有按频率升序排列。`ga-prony.csv` 保存对同一编号的外推结果，其中 `rank` 为最小二乘有效秩，`modes` 为保留模态数，`residual` 为拟合段的相对残差。
 

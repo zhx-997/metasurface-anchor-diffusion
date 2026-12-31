@@ -2,6 +2,8 @@
 
 当前分支 `research/dual-resonance-fss` 提供微波双谐振频率选择表面的版图、时域有限差分法（FDTD）求解器、多目标遗传搜索程序和复核数据。默认分支 `main` 维护光学多锚点条件扩散模型。本分支也保留了光学代码、设计问答和评估存档。
 
+**[Howard 第 6.1 节复现与接续说明](docs/fss/section61.md)**　0.250 mm 基板的 1,000 张版图已全部搜索。6 张通过初筛，其中 5 张通过长时复核。原图的介质加载已计算。剩余工作是复核公式选出的第 954 号，并计算第 108 号的两种介质加载响应。[从现有记录继续](docs/fss/run.md#resume250)。
+
 | 研究方向 | 输入与输出 | 程序 | 存档 |
 | --- | --- | --- | --- |
 | [微波双谐振单元](docs/fss/model.md) | 两个目标频段与透射要求，搜索 120 位金属图案，求解随频率变化的复反射和透射 | [fss/](fss/) | [results/howard/](results/howard/) |
@@ -13,13 +15,15 @@
 
 ```sh
 python -m pip install "numpy>=1.22" "scipy>=1.10"
+python -m fss.section61
 python -m fss.audit
 ```
 
-程序从[时域记录](results/howard/reference.npz)重新求频谱，并和[论文图线读数](results/howard/digitized.npz)比较。输出的 `empty` 行对应保留基板的空载单元，10 MHz 采样间隔下两个谷应为 13.49、24.04 GHz。核对其他实验时可直接选择下表的入口。
+`fss.section61` 复核 [0.250 mm 暂停时保存的数据](results/howard/section61/)，并列出仍缺的算例。`fss.audit` 从 [0.254 mm 的时域记录](results/howard/reference.npz)重算频谱，并和[论文图线读数](results/howard/digitized.npz)比较。后者的 `empty` 行对应保留基板的空载单元，10 MHz 采样间隔下两个谷为 13.49、24.04 GHz。
 
 | 要做的事 | 命令 | 核对对象 |
 | --- | --- | --- |
+| 复算论文正文厚度的结果 | `python -m fss.section61` | 原图及其加载、双目标搜索和已完成的长时复核 |
 | 检查碎片位序与周期边界 | `python -m fss.geometry` | 120 位分别控制哪些金属区域 |
 | 检查短时外推误差 | `python -m fss.prony` | 前 8,000 步预测与 60,000 步实算 |
 | 复算遗传搜索 | `python -m fss.search_check` | 每个候选的代价、谷频、谷深和带外透射 |
@@ -33,6 +37,7 @@ python -m fss.audit
 
 | 文档 | 内容 | 对应实现 |
 | --- | --- | --- |
+| [正文厚度与英制尺寸对照](docs/fss/section61.md) | 论文参数、双频结果、独立重算和公开数据 | [section61.py](fss/section61.py) · [新一轮记录](results/howard/section61/) |
 | [01　版图与周期电磁模型](docs/fss/model.md) | 图 6.1 的参数映射、材料层、Yee 网格、激励和参考面 | [geometry.py](fss/geometry.py) · [fdtd.py](fss/fdtd.py) · [yee.cu](fss/yee.cu) |
 | [02　多目标遗传搜索](docs/fss/search.md) | 图 6.2 的种群更新、式（6.1）、筛选规则、独立搜索结果与加载复核 | [genetic.py](fss/genetic.py) · [objective.py](fss/objective.py) · [confirm.py](fss/confirm.py) |
 | [03　原版图复现报告](docs/fss/validation.md) | 图 6.3 和图 6.4 的对照、介质边界、损耗定义与场图标注 | [reference.py](fss/reference.py) · [termination.py](fss/termination.py) · [loss.py](fss/loss.py) |
