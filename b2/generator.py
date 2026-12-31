@@ -27,13 +27,28 @@ class Generator(nn.Module):
         return state.float() + delta.float(), logits
 
 
-def supervised_backward(net, start, condition, slot, aligned, height_um, seed, factor=1.):
+@torch.no_grad()
+def training_input(net, start, condition, seed, mixture=0.):
+    """在 0.25 档混合直接加噪与实际第一步的中间状态。"""
+    if not 0. <= mixture <= 1.:
+        raise ValueError("mixture must be in [0, 1]")
+    rng = torch.Generator(device=start.device).manual_seed(seed)
+    sigma = torch.randint(1, 5, (1,), device=start.device, generator=rng).float() * .125
+    eps = torch.randn(start.shape, device=start.device, generator=rng)
+    direct = start + sigma * eps
+    if mixture == 0. or sigma.item() != .25:
+        return direct, sigma
+    # 两条路径共用噪声。额外预测只构造输入，训练仍只反传当前监督损失。
+    first = start + .5 * eps
+    mid = torch.cat([step_mean(net, part, condition, 0) for part in first.split(8)])
+    return torch.lerp(direct, mid, mixture), sigma
+
+
+def supervised_backward(net, start, condition, slot, aligned, height_um, seed, factor=1., *, mixture=0.):
     """一次监督更新的梯度。调用方在全部分批前清空梯度，完成后统一更新。"""
     if start.shape != (64, 2, 64, 64) or condition.shape != (50,) or slot not in range(64):
         raise ValueError("Expected one condition, one match and all 64 anchors")
-    rng = torch.Generator(device=start.device).manual_seed(seed)
-    sigma = torch.randint(1, 5, (1,), device=start.device, generator=rng).float() * .125
-    noisy = start + sigma * torch.randn(start.shape, device=start.device, generator=rng)
+    noisy, sigma = training_input(net, start, condition, seed, mixture)
     mask = (torch.arange(64, device=start.device) == slot).float()
     losses = []
     for chunk, labels in zip(noisy.split(8), mask.split(8), strict=True):
