@@ -6,7 +6,9 @@
 
 下表和示例使用 0.254 mm 基板的对照数据。[section61/](../../results/howard/section61/) 单独保存 [0.250 mm 基板](section61.md)的搜索协议、搜索记录、复核时序和原图取样。该目录的 `reference.npz` 直接用 `empty` 保存正文厚度的空载结果，省去 `rounded_thickness`。`digitized.npz` 中的图线相同，场图相关系数按各自的电场重新计算。跨实验配对使用 `bits`。
 
-暂停时，`section61/shortlist.npz` 的每个键是十进制编号，对应一份形状为 `[8000, 4]` 的时序。`section61/confirmed/` 下的六个文件各自保存 `code`、`trace[60000, 4]` 和求解参数。第 954 号的长时序、第 108 号的加载时序和最终汇总表尚未生成。[接续命令](run.md#resume250)说明如何补齐这些文件。
+`section61/shortlist.npz` 的每个键是十进制编号，对应一份形状为 `[8000, 4]` 的时序。`section61/confirmed/` 下的七个文件各自保存 `code`、`trace[60000, 4]` 和求解参数。`finalists.npz` 汇总同一批时序，`confirmed.csv` 保存各时长的读数，`loaded.npz` 是第 108 号的加载结果。见[复算命令](run.md#resume250)。
+
+[排序对照表](../../results/howard/ranking/top3.csv)按基板厚度（μm）、排序方法和名次标识每行。两列评分取两窗代价中的较大值。`pass_40000` 和 `pass_60000` 是原幅度门槛，`dense` 列为 10 MHz 带外最低透射，`power` 列为 4–30 GHz 最大功率和。`accepted` 要求两种时长均符合全部条件。该目录只另存四份新增的长时序，其余从原搜索的 `finalists.npz` 读取。
 
 | 要查的内容 | 文件 | 读取程序 |
 | --- | --- | --- |

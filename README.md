@@ -2,7 +2,7 @@
 
 当前分支 `research/dual-resonance-fss` 提供微波双谐振频率选择表面的版图、时域有限差分法（FDTD）求解器、多目标遗传搜索程序和复核数据。默认分支 `main` 维护光学多锚点条件扩散模型。本分支也保留了光学代码、设计问答和评估存档。
 
-**[Howard 第 6.1 节复现与接续说明](docs/fss/section61.md)**　0.250 mm 基板的 1,000 张版图已全部搜索。6 张通过初筛，其中 5 张通过长时复核。原图的介质加载已计算。剩余工作是复核公式选出的第 954 号，并计算第 108 号的两种介质加载响应。[从现有记录继续](docs/fss/run.md#resume250)。
+**[Howard 第 6.1 节复现](docs/fss/section61.md)**　0.250 mm 基板的 1,000 张版图中，6 张通过初筛，5 张通过长时复核。第 954 号未通过带外要求。第 108 号空载时两处谷底为 13.72、22.60 GHz，加载相对介电常数 4 的样品后为 9.43、15.38 GHz。[每组只复核三张的排序对照](docs/fss/section61.md#ranking)另行比较四种筛选规则。
 
 | 研究方向 | 输入与输出 | 程序 | 存档 |
 | --- | --- | --- | --- |
@@ -19,11 +19,12 @@ python -m fss.section61
 python -m fss.audit
 ```
 
-`fss.section61` 复核 [0.250 mm 暂停时保存的数据](results/howard/section61/)，并列出仍缺的算例。`fss.audit` 从 [0.254 mm 的时域记录](results/howard/reference.npz)重算频谱，并和[论文图线读数](results/howard/digitized.npz)比较。后者的 `empty` 行对应保留基板的空载单元，10 MHz 采样间隔下两个谷为 13.49、24.04 GHz。
+`fss.section61` 复核 [0.250 mm 的完整记录](results/howard/section61/)，包括七份长时序与第 108 号的加载结果。`fss.audit` 从 [0.254 mm 的时域记录](results/howard/reference.npz)重算频谱，并和[论文图线读数](results/howard/digitized.npz)比较。后者的 `empty` 行对应保留基板的空载单元，10 MHz 采样间隔下两个谷为 13.49、24.04 GHz。
 
 | 要做的事 | 命令 | 核对对象 |
 | --- | --- | --- |
-| 复算论文正文厚度的结果 | `python -m fss.section61` | 原图及其加载、双目标搜索和已完成的长时复核 |
+| 复算论文正文厚度的结果 | `python -m fss.section61` | 原图及其加载、双目标搜索、七张版图的长时复核和第 108 号的加载 |
+| 比较每组三次长时求解的筛选方法 | `python -m fss.ranking` | 两个候选集合中四种方法各自选出的前三名及实算结果 |
 | 检查碎片位序与周期边界 | `python -m fss.geometry` | 120 位分别控制哪些金属区域 |
 | 检查短时外推误差 | `python -m fss.prony` | 前 8,000 步预测与 60,000 步实算 |
 | 复算遗传搜索 | `python -m fss.search_check` | 每个候选的代价、谷频、谷深和带外透射 |

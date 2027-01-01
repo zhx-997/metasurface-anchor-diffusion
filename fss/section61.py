@@ -182,31 +182,28 @@ def check_paper(folder, data, original_pdf):
     audit.check_fields(data,fig)
 
 
-def audit_checkpoint(folder, rows, estimates, selected):
+def check_finalists(folder, rows, selected):
+    """交叉核对逐个体原始时序、初筛记录和汇总文件。"""
     grid = {**protocol(folder), "steps": 60000}
-    checked = {}
-    with np.load(folder/"shortlist.npz", allow_pickle=False) as short:
-        if set(short.files) != {str(n) for n in selected}:
-            raise ValueError("Checkpoint and verification set differ")
-        for path in sorted((folder/"confirmed").glob("*.npz")):
-            n = int(path.stem)
-            with np.load(path, allow_pickle=False) as data:
+    directory = folder/"confirmed"
+    if {p.name for p in directory.glob("*.npz")} != {f"{n:04d}.npz" for n in selected}:
+        raise ValueError("Individual records and verification set differ")
+    with np.load(folder/"shortlist.npz", allow_pickle=False) as short, np.load(
+            folder/"finalists.npz", allow_pickle=False) as full:
+        if set(short.files) != {str(n) for n in selected} or set(short.files) != set(full.files):
+            raise ValueError("Short and long records must cover the verification set")
+        for n in sorted(selected):
+            with np.load(directory/f"{n:04d}.npz", allow_pickle=False) as data:
                 for key, value in grid.items():
                     np.testing.assert_equal(data[key].item(), value)
                 np.testing.assert_equal(np.packbits(data["code"]).tobytes().hex(), rows[n-1]["bits"])
-                checked[str(n)] = data["trace"]
-                np.testing.assert_array_equal(checked[str(n)][:8000], short[str(n)])
-    numbers = sorted(map(int, checked))
-    with np.load(folder/"reference.npz", allow_pickle=False) as ref:
-        summary = confirm.report(rows, estimates, numbers, checked, ref["air"])
-    chosen = accepted(summary)
-    print("Checkpoint only. Confirmed so far", chosen)
-    print("Still missing 60,000-step results", sorted(selected - set(numbers)))
-    print("Loading of an independently searched pattern is pending")
-    compare_patterns(rows, chosen)
+                trace = data["trace"]
+                np.testing.assert_array_equal(trace, full[str(n)])
+                np.testing.assert_array_equal(trace[:8000], short[str(n)])
+    print("Individual, short and full records agree:", sorted(selected))
 
 
-def audit_run(folder, original_pdf=None, *, checkpoint=False):
+def audit_run(folder, original_pdf=None):
     geometry.check()
     g = protocol(folder)
     rows = search_check.read_log(folder)
@@ -219,18 +216,10 @@ def audit_run(folder, original_pdf=None, *, checkpoint=False):
         raise ValueError("Prony records and search history differ")
     dual,passed = flags(estimates)
     print("Prony dual",len(dual),"also in short",len(set(dual)&set(flags(rows)[0])),"passed",passed)
-    if checkpoint:
-        audit_checkpoint(folder, rows, estimates, set(candidates.values()) | set(passed))
-        check_paper(folder, examine_reference(folder), original_pdf)
-        return
+    if (folder.resolve() == PUBLISHED.resolve() or (folder/"shortlist.npz").exists()
+            or (folder/"confirmed").exists()):
+        check_finalists(folder, rows, set(candidates.values()) | set(passed))
     summary = confirm.run(folder)
-    if (folder/"shortlist.npz").is_file():
-        with np.load(folder/"shortlist.npz",allow_pickle=False) as short, np.load(
-                folder/"finalists.npz",allow_pickle=False) as full:
-            if set(short.files) != set(full.files):
-                raise ValueError("Finalists differ from the checkpoint")
-            for key in short.files:
-                np.testing.assert_array_equal(full[key][:8000],short[key])
     chosen = accepted(summary)
     print("Confirmed", chosen)
     compare_patterns(rows,chosen)
@@ -335,7 +324,8 @@ if __name__=="__main__":
     group = p.add_mutually_exclusive_group()
     group.add_argument("--build",type=Path,help="GPU work directory, with raw time traces")
     group.add_argument("--reference",type=Path,help="Recompute only the original cell on GPU")
-    group.add_argument("--results",type=Path,help="CPU audit of a completed run, including loading")
+    group.add_argument("--results",type=Path,default=PUBLISHED,
+                       help="CPU audit of a completed run, including loading")
     p.add_argument("--pdf",type=Path,help="Optional original compressed dissertation for figure checks")
     args = p.parse_args()
     if args.build or args.reference:
@@ -351,7 +341,5 @@ if __name__=="__main__":
             check_paper(paper,examine_reference(paper),None)
         else:
             build(work)
-    elif args.results:
-        audit_run(args.results,args.pdf)
     else:
-        audit_run(PUBLISHED,args.pdf,checkpoint=True)
+        audit_run(args.results,args.pdf)

@@ -29,7 +29,8 @@ python -m fss.audit
 
 | 命令 | 检查内容 | 预期输出 |
 | --- | --- | --- |
-| `python -m fss.section61` | 复算 0.250 mm 基板的原图、搜索和已有复核数据 | 已确认的五张版图、待补的 954 号及与 0.254 mm 的对照 |
+| `python -m fss.section61` | 核对 0.250 mm 基板的原图、搜索和加载 | 七份时序、五张合格版图及第 108 号的两种加载 |
+| `python -m fss.ranking` | 每种规则从相同候选中选三张 | 两种基板、四种排序规则、24 个名次的复核结果 |
 | `python -m fss.prony` | 前 8,000 步外推和 60,000 步实算 | 5 个算例 × 3 种时序处理的误差 |
 | `python -m fss.search_check` | 从 909 个频点重新计算两个代价与门槛 | 逐项核对搜索表，输出复核名单 |
 | `python -m fss.confirm` | 用长时序核对短记录、外推及延长计算 | 每个入选编号的 8,000、40,000、60,000 步读数 |
@@ -120,27 +121,27 @@ python -m fss.convergence --output .work/convergence.csv
 
 <a id="resume250"></a>
 
-### 从 GitHub 上的 0.250 mm 记录继续
+### 复算 0.250 mm 基板的完整结果
 
-使用 `research/dual-resonance-fss` 分支。先在仓库根目录执行 `python -m fss.section61`，仅核对存档。检查 25 代编码可另运行 `python -m fss.genetic results/howard/section61 --replay`，需要 DEAP。下面的命令供后续接手者使用，需要前文的 CUDA、CuPy 和 DEAP 环境。
+在 `research/dual-resonance-fss` 分支根目录执行 `python -m fss.section61`。该命令检查[存档](../../results/howard/section61/)中七份长时记录的求解条件、版图编号、前 8,000 步和完整 60,000 步时序，然后重算两个目标、带外最低值和功率和，核对第 108 号的加载结果及论文原版图。重放 25 代位串需另装 DEAP，使用 `python -m fss.genetic results/howard/section61 --replay`。
 
-将 [section61 目录](../../results/howard/section61/)完整复制到一个新的工作目录，保留其中的 `confirmed` 子目录。以下是 PowerShell 命令。已有副本时直接使用该副本，跳过复制。
-
-```powershell
-New-Item -ItemType Directory -Path .work -Force
-if (Test-Path -LiteralPath .work/continue61) { throw "Choose a new work directory" }
-Copy-Item -LiteralPath results/howard/section61 -Destination .work/continue61 -Recurse
-```
-
-按顺序执行下列命令。每条命令成功后再执行下一条。第一条读取六份已完成的长时序，只需新增第 954 号。用生成的 `confirmed.csv` 检查第 108 号仍是最早达标个体。第二条给它附加 3.048 mm 厚的无损样品，相对介电常数分别为 2 和 4。第三条核对全部入选结构的前 8,000 步、40,000 和 60,000 步读数、加载响应、编号和基板厚度。
+下面两条命令可以单独检查长时复核和介质加载。
 
 ```sh
-python -m fss.confirm --results .work/continue61 --solve .work/continue61/confirmed
-python -m fss.loading --history .work/continue61 --confirmed .work/continue61/confirmed --solve 108 --file .work/continue61/loaded.npz
-python -m fss.section61 --results .work/continue61
+python -m fss.confirm --results results/howard/section61
+python -m fss.loading --history results/howard/section61 --file results/howard/section61/loaded.npz
 ```
 
-第一条命令生成 `finalists.npz` 和 `confirmed.csv`。两者均已存在时使用 `python -m fss.confirm --results .work/continue61` 核对，避免覆盖已有结果。保留 0.254 mm 对照。原版图的加载数据在 `reference.npz` 中，搜索出的第 108 号使用独立的 `loaded.npz`。仓库提供了 1,000 张版图在 909 个核对频点的结果及入选 7 张的原始短时记录。1,000 份完整短时文件保存在原工作目录。
+### 复算四种排序规则
+
+第一条命令只读取两个候选集合的短时结果。第二条命令再读取长时结果，核对各方法的前三名是否真正达标。
+
+```sh
+python -m fss.ranking --plan
+python -m fss.ranking
+```
+
+如需重做新增的四次电磁求解，安装前文的 GPU 环境，执行 `python -m fss.ranking --solve .work/rank61`。程序重用原两批中的 11 份长时记录，补算 0.250 mm 的 824、829 号和 0.254 mm 的 579、975 号。再执行 `python -m fss.ranking --results .work/rank61` 从新结果复算。该试验不更新原种群。
 
 ### 从头重复论文第 6.1 节的 0.250 mm 搜索
 
