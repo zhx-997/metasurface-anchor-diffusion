@@ -8,6 +8,7 @@ storage/
 *.npz
 !results/b2.npz
 !results/lambda/*.npz
+!results/guard/*.npz
 !docs/figures/plates.npz
 !docs/figures/case.npz
 !docs/replay/states.npz

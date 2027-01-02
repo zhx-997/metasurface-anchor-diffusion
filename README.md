@@ -8,7 +8,11 @@
 
 [分章视频 · 74 秒 · 1080p](docs/replay/design.mp4?raw=true)　[系统架构](#architecture)　[实验图](#case-study)　[运行与验证](#verification)　[数据接口](#interfaces)　[推理回放](#inference)　[评估结果](#evaluation)
 
-[第二步输入混合实验](docs/mixing.md)　[40 道新题的逐题结果](results/lambda/by_target.csv)　[复算程序](verify_mixing.py)
+[保留第一步与按目标功率修正](docs/feedback.md)　[独立检验逐题表](results/guard/holdout.csv)　[运行逆设计](b2/invert.py)
+
+在独立的 20 道分光题上，固定每种方法每题 13 次七阶严格仿真，另外用十五阶核对最终结构。原第二步平均误差为 46.81%，1 题达标。增加光学引导和逐轮实算反馈后为 **10.36%，11 题达标**。只用第一步再做相同修正也有 11 题达标。主要收益来自按功率误差修改结构，增加的近似计算计入运行开销。
+
+[第二步输入混合实验](docs/mixing.md)　[混合实验逐题表](results/lambda/by_target.csv)　[复算程序](verify_mixing.py)
 
 给定波长与 49 个衍射级次的目标透射功率，生成器从 64 个几何锚点出发，经**两步条件去噪**生成候选结构。正向网络选出 13 个候选，再用严格耦合波分析（RCWA）复核，输出误差最小的 64 × 64 二值图案及其高度。
 
@@ -59,6 +63,9 @@
 python -m pip install "numpy>=1.22"
 python verify.py
 python verify_mixing.py
+python verify_budget.py
+python verify_guard.py
+python verify_guidance.py
 ```
 
 [验证脚本](verify.py)读取 [2,560 个候选的存档](results/b2.npz)，检查数组维度、有限值、高度范围、随机种子和分段计时，再根据保存的功率重算排名。入围最优编号和全量最优编号须分别与 `best_slot`、`full_slot` 一致。
@@ -67,11 +74,13 @@ python verify_mixing.py
 
 第二个脚本复核两种训练安排、五个混合比例和 40 道新题，按实际入围规则重选结构。它还核对 900 nm 的第 23 题在四种 RCWA 阶数下的分光误差。
 
+后三个脚本依次检查共用 13 个名额的两步排序、交换候选名单与条件的实验，以及[提前按功率修改图案的独立检验](docs/feedback.md)。复算只读取数值档案。训练、近似传播与严格求解的环境另见[运行说明](docs/feedback.md#run)。
+
 ### 单结构仿真
 
 按[求解环境说明](docs/evaluation.md#重新仿真一个结构)配置 CUDA、PyTorch、TORCWA、上游 MetaGen 源码和 B2 材料数据后，执行 `python -m b2.selection`。该命令重新求解目标 0 的候选 38，逐项核对 49 个透射功率。预期高度为 1.010525 μm，相对误差为 47.386%。
 
-两个验证入口均无需生成器权重。生成新结构还需锚点库、生成器权重和正向筛选器参数。完整训练数据与训练调度程序保留在原工程。
+复算存档无需生成器权重。生成新结构需要锚点库与生成器权重。使用正向网络筛选时另需筛选器参数，`python -m b2.invert` 使用近似光学传播选择起点。完整训练数据和权重保留在原工程。
 
 <a name="interfaces"></a>
 

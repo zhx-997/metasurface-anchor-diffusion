@@ -79,6 +79,60 @@ def select(selector, image, height, condition):
 
 
 @torch.no_grad()
+def select_stages(net, selector, start, condition, seed, material_table=None):
+    """共用 13 次 RCWA。提供材料表时采用三张起点和十轮反馈修正。"""
+    from .budget import shortlist
+    from .generator import predictions, decode
+
+    pairs = [decode(z) for z in predictions(net,start,condition,seed)]
+    pred = torch.stack([selector(x,h,condition[-1]) for x,h in pairs]).cpu().numpy()
+    goal = condition.cpu().numpy()
+    if material_table is None:
+        ids = shortlist(pred,goal)
+    else:
+        from .guard import SplitStep, refine, three
+        ids = three(pred,goal)
+    idx = tuple(torch.as_tensor(ids.T,device=condition.device))
+    image = torch.stack([x for x,_ in pairs])[idx]
+    height = torch.stack([h for _,h in pairs])[idx]
+    power = solve(image,height,condition[-1])
+    if material_table is None:
+        err = errors(power,condition)
+        return dict(winner=int(err.argmin()),image=image,height=height,power=power,
+                    errors=err,starts=ids,moves=[])
+    optics = SplitStep(float(condition[-1]),material_table,condition.device,dtype=image.dtype)
+    return dict(starts=ids,**refine(image,height,power,condition,optics,solve))
+
+
+@torch.no_grad()
+def select_guided(net, start, condition, seed, material_table, *, source="both"):
+    """选择起始库，用目标光谱移动边界，再用 3+10 次 RCWA 复核和修正。"""
+    from .generator import predictions, decode
+    from .guard import SplitStep, refine
+    from .guide import guided_starts
+
+    if source == "anchor":
+        if start.shape!=(64,2,64,64) or net is not None:
+            raise ValueError("The anchor control uses 64 designs without a network")
+        image = (start[:,0]>=.5).float()
+        height = start.new_ones(64)
+    elif source in ("both","first"):
+        states = predictions(net,start,condition,seed,first_only=source=="first")
+        image,height = (torch.cat(v) for v in zip(*(decode(z) for z in states),strict=True))
+    else:
+        raise ValueError("Unknown design source")
+    optics = SplitStep(float(condition[-1]),material_table,condition.device,dtype=image.dtype)
+    prep = guided_starts(optics,image,height,condition)
+    x,h = prep["image"],prep["height"]
+    power = solve(x,h,condition[-1])
+    result = refine(x,h,power,condition,optics,solve)
+    ids = prep["source"][prep["selected"]]
+    result["starts"] = torch.stack((ids//64,ids%64),dim=1).cpu().numpy()
+    result["proxy_scores"] = prep["scores"]
+    return result
+
+
+@torch.no_grad()
 def check_winner():
     """重算 M2 在第一个开发目标上选出的真实结构。"""
     path = Path(__file__).resolve().parents[1] / "results" / "b2.npz"

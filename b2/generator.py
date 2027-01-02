@@ -69,15 +69,24 @@ def step_mean(net, state, condition, step):
 
 
 @torch.no_grad()
-def generate(net, start, condition, seed):
-    """每个锚点产生一个候选。第二步接收第一步更新后的状态。"""
+def predictions(net, start, condition, seed, *, first_only=False):
+    """默认返回两次干净预测。仅做一步对照时，跳过第二次调用。"""
     if net.training or start.shape != (64, 2, 64, 64) or condition.shape != (50,):
         raise ValueError("Expected eval mode, all anchors and a single B2 condition")
     rng = torch.Generator(device=start.device).manual_seed(seed)
     x = start + .5 * torch.randn(start.shape, device=start.device, generator=rng)
-    for step in range(2):
-        x = torch.cat([step_mean(net, part, condition, step) for part in x.split(16)])
-    return x
+    first = torch.cat([net(part, part.new_tensor([.5]), condition.expand(len(part),-1))[0]
+                       for part in x.split(16)])
+    if first_only:
+        return (first,)
+    mid = .5 * (x + first)
+    second = torch.cat([step_mean(net, part, condition, 1) for part in mid.split(16)])
+    return first, second
+
+
+def generate(net, start, condition, seed):
+    """保持原接口，默认仅返回第二步的 64 张预测。"""
+    return predictions(net,start,condition,seed)[1]
 
 
 def decode(x):
